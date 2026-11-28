@@ -1,7 +1,7 @@
 // オフラインでもアプリを開けるようにする仕組み（Service Worker）
 // アプリを更新したら下の数字を上げると、スマホ側も新しい版に入れ替わります
-const CACHE = 'dekita-v2';
-const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];
+const CACHE = 'dekita-v3';
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './maskable-512.png'];
 
 // 初回：アプリのファイルをスマホに保存しておく
 self.addEventListener('install', e => {
