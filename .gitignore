@@ -1,0 +1,4 @@
+# 暗号化前の予定データは絶対にコミットしない
+events.json
+*.plain.json
+sync/

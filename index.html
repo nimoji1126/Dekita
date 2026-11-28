@@ -479,7 +479,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.4.0';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -1140,7 +1140,11 @@ function renderSettings() {
     <div class="card">
       <div class="label" style="margin-top:0">状態</div>
       <p style="margin:0;font-weight:800">${calStatus()}</p>
-      <div class="label">かんたん連携（おすすめ・1回やればずっと自動）</div>
+      <div class="label">毎朝の自動取り込み（Claudeが毎朝届けます）</div>
+      <p class="help" style="margin-top:0">Claudeから教えてもらった「合言葉」を入れてね。仕事の予定は「予定あり」と時間だけが届きます。</p>
+      <input type="text" id="syncKey" value="${esc(s.syncKey || '')}" placeholder="合言葉" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <details style="margin-top:12px"><summary class="help" style="cursor:pointer">別の方法：Apps Scriptで連携する</summary>
+      <div class="label">かんたん連携（Apps Script）</div>
       <ol class="help" style="padding-left:20px;margin:0">
         <li>パソコンで<b>個人のGoogleアカウント</b>にログイン（会社のPCならシークレットウィンドウで）して <b>script.new</b> を開く</li>
         <li>最初から入っている文字を全部消して、<b>連携用コード</b>を貼り付けて💾保存（コードは下のボタンか、GitHubの calendar-script.gs にあるよ）</li>
@@ -1151,6 +1155,7 @@ function renderSettings() {
       <input type="text" id="gasUrl" value="${esc(s.gasUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false" style="margin-top:10px">
       ${(state.gasCalendars || []).length ? `<div class="label">表示するカレンダー</div>${state.gasCalendars.map(c => `<label class="calrow"><input type="checkbox" data-gascal="${esc(c.id)}" ${(s.gasHidden || []).includes(c.id) ? '' : 'checked'}><i style="background:${esc(c.color)}"></i>${esc(c.name)}</label>`).join('')}` : ''}
       <p class="help">ほかのアカウントの予定も出したいときは、そのカレンダーを上のアカウントに「共有」すれば一緒に出るよ。</p>
+      </details>
       <details style="margin-top:8px"><summary class="help" style="cursor:pointer">上級者向け：OAuthで連携（1時間ごとに再接続が必要）</summary>
         <div class="label">OAuth クライアントID</div>
         <input type="text" id="clientId" value="${esc(s.clientId)}" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -1734,13 +1739,14 @@ async function reauth(email) {
   } catch (e) { toast('更新できなかった：' + e.message); }
 }
 // カレンダーがつながっているか（かんたん連携 or OAuth）
-const hasCal = () => !!state.settings.gasUrl || state.accounts.length > 0;
-const liveCal = () => !!state.settings.gasUrl || state.accounts.some(tokenValid);
+const hasCal = () => !!state.settings.syncKey || !!state.settings.gasUrl || state.accounts.length > 0;
+const liveCal = () => !!state.settings.syncKey || !!state.settings.gasUrl || state.accounts.some(tokenValid);
 let calError = '';
 function calStatus() {
   if (!hasCal()) return '⚪ まだつながっていないよ（下の手順でつなげてね）';
   if (calError) return '⚠️ 読み込めなかった：' + esc(calError);
   const n = state.events.items.length;
+  if (state.settings.syncKey && state.batchAt) return `✅ 毎朝の自動取り込みで届いています（${fmtDate(ymd(new Date(state.batchAt)))} ${fmtHM(state.batchAt)}時点・予定${n}件）`;
   return state.events.fetchedAt ? `✅ つながっています（最終更新 ${fmtHM(state.events.fetchedAt)}・予定${n}件）` : '⏳ 読み込み中…';
 }
 // かんたん連携：自分のGoogleアカウントで動く小さなプログラム（Apps Script）から予定をもらう
@@ -1785,6 +1791,22 @@ function pack(ev, uid, title, color, calName, calId, holiday) {
 }
 function day(d) { return Utilities.formatDate(d, 'Asia/Tokyo', 'yyyy-MM-dd'); }
 `;
+// 毎朝Claudeが作る暗号化ファイル（events.enc）を、合言葉で開けて読む
+async function fetchBatch() {
+  let enc;
+  try { enc = await (await fetch('events.enc?t=' + Date.now(), { cache: 'no-store' })).json(); }
+  catch (e) { throw new Error('まだ予定ファイルが届いていないみたい'); }
+  const b = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+  try {
+    const te = new TextEncoder();
+    const base = await crypto.subtle.importKey('raw', te.encode(state.settings.syncKey.trim()), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b(enc.salt), iterations: 200000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(enc.iv) }, key, b(enc.data));
+    const j = JSON.parse(new TextDecoder().decode(plain));
+    state.batchAt = new Date(j.generatedAt).getTime() || Date.now();
+    return j.events.map(e => ({ ...e, account: 'batch' }));
+  } catch (e) { throw new Error('合言葉が違うみたい'); }
+}
 async function fetchGas(from, to) {
   const u = new URL(state.settings.gasUrl);
   u.searchParams.set('from', from.getTime());
@@ -1831,9 +1853,13 @@ async function refreshEvents({ silent = false, from, to } = {}) {
   refreshing = true;
   if (!from) ({ from, to } = defaultRange());
   const F = from.getTime(), T = to.getTime();
-  let items = state.events.items.filter(e => e.account === 'gas' ? !!state.settings.gasUrl : state.accounts.some(a => a.email === e.account)); // 外したアカウントの分は消す
+  let items = state.events.items.filter(e => e.account === 'batch' ? !!state.settings.syncKey : e.account === 'gas' ? !!state.settings.gasUrl : state.accounts.some(a => a.email === e.account)); // 外したアカウントの分は消す
   let errors = 0;
   calError = '';
+  if (state.settings.syncKey) {
+    try { const fresh = await fetchBatch(); items = items.filter(e => e.account !== 'batch').concat(fresh); }
+    catch (e) { errors++; calError = e.message; }
+  }
   if (state.settings.gasUrl) {
     try {
       const fresh = await fetchGas(from, to);
@@ -2031,6 +2057,7 @@ document.addEventListener('change', e => {
   }
   if (t.id === 'addDate' && sheet?.type === 'add') { sheet.title = $('#newTitle').value; sheet.date = t.value || null; if (!sheet.date) sheet.kind = 'task'; renderAddSheet(); }
   if (t.id === 'editDate' && sheet?.type === 'task') { const x = find(sheet.id); x.due = t.value || null; if (!x.due) { delete x.start; delete x.end; } save(); renderTaskSheet(); render(); }
+  if (t.id === 'syncKey') { state.settings.syncKey = t.value.trim(); save(); if (state.settings.syncKey) refreshEvents(); else { calError = ''; render(); } }
   if (t.id === 'gasUrl') {
     state.settings.gasUrl = t.value.trim();
     if (state.settings.gasUrl && !/^https:\/\/script\.google(usercontent)?\.com\//.test(state.settings.gasUrl)) toast('URLが違うかも（https://script.google.com/… で始まるはず）');
