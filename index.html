@@ -285,6 +285,10 @@ input[type=date].dmini{width:auto;margin:0;font-size:14px;padding:5px 10px;borde
   background:repeating-linear-gradient(135deg,var(--card) 0 6px,color-mix(in srgb,var(--sub) 9%,var(--card)) 6px 12px);border:2px dashed color-mix(in srgb,var(--sub) 55%,transparent)}
 .blk.mvb.short{align-items:center;padding-top:0;padding-bottom:0}
 .mvi{flex:none;font-size:13px;line-height:16px}
+.blk.mvb.plan{background:color-mix(in srgb,var(--purple) 16%,var(--card));border:0;border-left:4px solid var(--purple)}
+.uchip.plan{border:0;background:color-mix(in srgb,var(--purple) 16%,var(--card));color:var(--ink)}
+.wk-ad.plan{cursor:pointer}
+.kind4 .seg button{min-width:0;font-size:13px;padding:10px 2px}
 .blk.tk.done{border-color:var(--mint);background:var(--done-soft);box-shadow:none}
 .blk.tk.done b{text-decoration:line-through;color:var(--sub)}
 .blk .bt{min-width:0;flex:1}
@@ -498,7 +502,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.0';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -666,8 +670,8 @@ function renderToday() {
   if (mode !== 'list') return `<div class="fitwrap">${modeBar}${renderTimeline()}</div>`;
   const goalCard = `${modeBar}
     <div class="daynav"><span class="help" style="flex:1;margin:0">📋 リストで表示中</span><button data-action="day-style">🕒 タイムラインに戻す</button></div>`;
-  const mvs = state.moves.filter(m => m.due === t).sort((a, b) => a.start - b.start);
-  const mvHtml = mvs.length ? `<h2>移動</h2><section class="card">${mvs.map(m => `<div class="ev" data-action="move-open" data-id="${m.id}"><i class="bar" style="background:var(--sub)"></i><div class="tm">${hm(m.start)}<br><small>${hm(m.end)}</small></div><div class="evt">🚃 ${esc(moveLabel(m))}</div></div>`).join('')}</section>` : '';
+  const mvs = state.moves.filter(m => m.due === t).sort((a, b) => (a.start ?? -1) - (b.start ?? -1));
+  const mvHtml = mvs.length ? `<h2>予定・移動</h2><section class="card">${mvs.map(m => `<div class="ev" data-action="move-open" data-id="${m.id}"><i class="bar" style="background:${m.type === 'plan' ? 'var(--purple)' : 'var(--sub)'}"></i><div class="tm">${m.start == null ? '終日' : `${hm(m.start)}<br><small>${hm(m.end)}</small>`}</div><div class="evt">${moveIcon(m)}${esc(moveLabel(m))}</div></div>`).join('')}</section>` : '';
   return `${goalCard}
     ${renderEvents()}
     ${mvHtml}
@@ -783,7 +787,7 @@ function dayItems(date, startMin) {
     items.push({ kind: 'ev', s, re: en, ev: e });
   }
   for (const x of state.tasks) if (x.start != null && x.due === date) items.push({ kind: 'task', s: x.start, re: x.end, task: x });
-  for (const m of state.moves) if (m.due === date) items.push({ kind: 'mv', s: m.start, re: m.end, mv: m });
+  for (const m of state.moves) if (m.due === date && m.start != null) items.push({ kind: 'mv', s: m.start, re: m.end, mv: m });
   const hiddenBefore = items.filter(it => it.re <= startMin).length;
   const shown = items.filter(it => it.re > startMin);
   shown.forEach(it => { it.ds = Math.max(it.s, startMin); it.e = Math.max(it.re, it.ds + MIN_BLOCK / PPM); });
@@ -829,7 +833,7 @@ function renderTimeline() {
     }
     if (it.kind === 'mv') {
       const m = it.mv;
-      return `<div class="blk mvb ${short}" style="${pos}" data-action="move-open" data-id="${m.id}"><span class="mvi">🚃</span>
+      return `<div class="blk mvb ${m.type === 'plan' ? 'plan' : ''} ${short}" style="${pos}" data-action="move-open" data-id="${m.id}">${m.type === 'plan' ? '' : '<span class="mvi">🚃</span>'}
         <div class="bt"><b>${esc(moveLabel(m))}</b><small>${hm(m.start)}–${hm(m.end)}</small></div></div>`;
     }
     const x = it.task;
@@ -841,6 +845,7 @@ function renderTimeline() {
   const nowY = (nowMin() - startMin) * PPM;
   const chips = [
     ...allDay.map(e => `<span class="chip" style="flex:none;box-shadow:inset 4px 0 0 ${esc(e.color)}">${esc(e.title)}</span>`),
+    ...state.moves.filter(m => m.due === date && m.start == null).map(m => `<button class="uchip plan" data-action="move-open" data-id="${m.id}">📅 ${esc(moveLabel(m))}</button>`),
     ...(untimed.length ? [`<span class="lbl">✅ タスクのみ</span>`] : []),
     ...untimed.map(x => `<button class="uchip ${x.due < date ? 'carried' : ''}" data-action="open" data-id="${x.id}">${SIZES[x.size].icon} ${esc(x.title)}</button>`),
   ];
@@ -1088,19 +1093,21 @@ function dayData(date) {
   const timedList = [
     ...timedEv.map(e => ({ k: 'ev', m: Math.max(0, Math.round((new Date(e.start) - ds) / 60000)), e })),
     ...tasks.filter(x => x.start != null && x.due === date).map(x => ({ k: 'tk', m: x.start, x })),
-    ...state.moves.filter(m => m.due === date).map(x => ({ k: 'mv', m: x.start, x })),
+    ...state.moves.filter(m => m.due === date && m.start != null).map(x => ({ k: 'mv', m: x.start, x })),
   ].sort((a, b) => a.m - b.m);
   const taskOnly = tasks.filter(x => x.start == null || x.due !== date).sort(sortTasks);
   const done = state.log.filter(l => l.day === date && l.type !== 'focus').length;
-  return { allDay: allDay.filter(e => e !== holiday), holiday, timedList, taskOnly, done };
+  const plansAllDay = state.moves.filter(m => m.due === date && m.start == null);
+  return { allDay: allDay.filter(e => e !== holiday), holiday, timedList, taskOnly, done, plansAllDay };
 }
 function plItems(dd, date) {
   const t = ymd();
   const ev = e => `<div class="wk-it ci"><span class="tm">${fmtHM(e.start)}</span><i style="background:${esc(e.color)}"></i><span class="tt">${esc(e.title)}</span></div>`;
-  const mv = m => `<div class="wk-it ci mv" data-action="move-open" data-id="${m.id}"><span class="tm">${hm(m.start)}</span><span class="tt">🚃 ${esc(moveLabel(m))}</span></div>`;
+  const mv = m => `<div class="wk-it ci mv" data-action="move-open" data-id="${m.id}"><span class="tm">${hm(m.start)}</span><span class="tt">${moveIcon(m)}${esc(moveLabel(m))}</span></div>`;
   const tk = x => `<div class="wk-it ci tk ${x.done ? 'done' : ''}"><button class="cb" data-action="toggle" data-id="${x.id}" aria-label="完了">${CHECK_SVG}</button>
     <span class="tt" data-action="open" data-id="${x.id}">${x.start != null && x.due === date ? `<span class="tm">${hm(x.start)}</span>` : ''}${esc(x.title)}</span>${!x.done && x.due < date && date === t ? '<em>持ち越し</em>' : ''}</div>`;
   return dd.allDay.map(e => `<span class="wk-ad ci" style="--c:${esc(e.color)}">${esc(e.title)}</span>`).join('')
+    + dd.plansAllDay.map(m => `<span class="wk-ad ci plan" style="--c:var(--purple)" data-action="move-open" data-id="${m.id}">${esc(m.title)}</span>`).join('')
     + dd.timedList.map(i => i.k === 'ev' ? ev(i.e) : i.k === 'mv' ? mv(i.x) : tk(i.x)).join('')
     + dd.taskOnly.map(tk).join('');
 }
@@ -1145,7 +1152,8 @@ function renderMonth() {
     const d = ymd(dt), dd = dayData(d), wd = dt.getDay();
     const lines = [
       ...dd.allDay.map(e => `<span class="mo-e ci" style="--c:${esc(e.color)}">${esc(e.title)}</span>`),
-      ...dd.timedList.map(it => it.k === 'ev' ? `<span class="mo-e ci" style="--c:${esc(it.e.color)}">${esc(it.e.title)}</span>` : it.k === 'mv' ? `<span class="mo-t ci mv">${hm(it.x.start)} 🚃</span>` : `<span class="mo-t ci ${it.x.done ? 'done' : ''}">${hm(it.x.start)} ${esc(it.x.title)}</span>`),
+      ...dd.plansAllDay.map(m => `<span class="mo-e ci" style="--c:var(--purple)">${esc(m.title)}</span>`),
+      ...dd.timedList.map(it => it.k === 'ev' ? `<span class="mo-e ci" style="--c:${esc(it.e.color)}">${esc(it.e.title)}</span>` : it.k === 'mv' ? (it.x.type === 'plan' ? `<span class="mo-e ci" style="--c:var(--purple)">${hm(it.x.start)} ${esc(it.x.title)}</span>` : `<span class="mo-t ci mv">${hm(it.x.start)} 🚃</span>`) : `<span class="mo-t ci ${it.x.done ? 'done' : ''}">${hm(it.x.start)} ${esc(it.x.title)}</span>`),
       ...dd.taskOnly.map(x => `<span class="mo-t ci ${x.done ? 'done' : ''}">・${esc(x.title)}</span>`),
     ];
     const cls = [dt.getMonth() !== m - 1 ? 'out' : '', d === t ? 'today' : '', wd === 6 ? 'sat' : '', wd === 0 || dd.holiday ? 'sun' : ''].join(' ');
@@ -1488,7 +1496,8 @@ function closeSheet() { if (!sheet && !$('#sheet').classList.contains('open')) r
 const seg = (group, opts, cur) => `<div class="seg">${opts.map(([v, l]) => `<button type="button" data-action="seg" data-group="${group}" data-v="${v}" class="${v === cur ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 
 const KIND_OPTS = [['task', '✅ タスクのみ'], ['timed', '🕒 時間を決める']];
-const ADD_KIND_OPTS = [['task', '✅ タスクのみ'], ['timed', '🕒 時間つき'], ['move', '🚃 移動']];
+const ADD_KIND_OPTS = [['task', '✅ タスク'], ['timed', '🕒 時間つき'], ['plan', '📅 予定'], ['move', '🚃 移動']];
+const PTIME_OPTS = [['allday', '終日'], ['timed', '時間を決める']];
 // 「いつ？」の見出しの右はしに日付をコンパクトに置く（画面に収めるため）
 const dateLabel = (id, val) => `<div class="label lrow">いつ？<input type="date" id="${id}" class="dmini" value="${val || ''}"></div>`;
 const MIC_SVG = '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -1505,25 +1514,27 @@ function openAdd(opts = {}) {
   else date = view === 'all' ? null : ymd();
   const timed = opts.start != null;
   const st = timed ? opts.start : defaultStart(date || ymd());
-  sheet = { type: 'add', kind: timed ? 'timed' : 'task', date: timed && !date ? ymd() : date, size: 'm', start: st, end: timed ? opts.end : st + 30, title: '', parsed: '' };
+  sheet = { type: 'add', kind: timed ? 'timed' : 'task', date: timed && !date ? ymd() : date, size: 'm', start: st, end: timed ? opts.end : st + 30, allDay: !timed, title: '', parsed: '' };
   renderAddSheet();
   setTimeout(() => $('#newTitle')?.focus(), 280);
 }
 function renderAddSheet() {
   const s = sheet;
-  const isMove = s.kind === 'move';
-  openSheet(`<h3>${isMove ? '🚃 移動' : 'なにやる？'}</h3>
+  const isMove = s.kind === 'move', isPlan = s.kind === 'plan';
+  const showTime = s.kind === 'timed' || isMove || (isPlan && !s.allDay);
+  openSheet(`<h3>${isMove ? '🚃 移動' : isPlan ? '📅 予定' : 'なにやる？'}</h3>
     <div class="title-row">
       <div class="title-wrap">
-        <input type="text" id="newTitle" value="${esc(s.title)}" placeholder="${isMove ? '駅などのメモ（なくてもOK）' : '例：明日14時から1時間 台本チェック'}" enterkeyhint="done" autocomplete="off">
+        <input type="text" id="newTitle" value="${esc(s.title)}" placeholder="${isMove ? '駅などのメモ（なくてもOK）' : isPlan ? '予定の名前（例：ライブ）' : '例：明日14時から1時間 台本チェック'}" enterkeyhint="done" autocomplete="off">
         <button class="mic" data-action="voice" aria-label="音声で入力">${MIC_SVG}</button>
       </div>
       <button class="ok" data-action="add-save">決定</button>
     </div>
     ${s.parsed ? `<div class="parsed">✨ ${esc(s.parsed)} で読み取ったよ。違ったら下で直してね</div>` : `<button class="link small" data-action="parse-text">✨ 書いた文から日時を読み取る</button>`}
-    <div class="label">どう登録する？</div>${seg('kind', ADD_KIND_OPTS, s.kind)}
-    ${dateLabel('addDate', s.date)}${seg('when', isMove ? WHEN_OPTS.slice(0, 3) : WHEN_OPTS, dueToWhen(s.date))}
-    ${s.kind !== 'task' ? `<div class="label">時間<span class="sub">5分きざみ</span></div>${timeRow('tStart', 'tEnd', s.start, s.end)}${ADJ_BTNS}` : ''}
+    <div class="label">どう登録する？</div><div class="kind4">${seg('kind', ADD_KIND_OPTS, s.kind)}</div>
+    ${dateLabel('addDate', s.date)}${seg('when', isMove || isPlan ? WHEN_OPTS.slice(0, 3) : WHEN_OPTS, dueToWhen(s.date))}
+    ${isPlan ? `<div class="label">時間</div>${seg('ptime', PTIME_OPTS, s.allDay ? 'allday' : 'timed')}` : ''}
+    ${showTime ? `<div class="label">${isPlan ? '' : '時間'}<span class="sub">5分きざみ</span></div>${timeRow('tStart', 'tEnd', s.start, s.end)}${ADJ_BTNS}` : ''}
     <button class="btn primary" data-action="add-save" style="margin-top:16px">追加する</button>
     <label class="keep"><input type="checkbox" id="keepOpen" ${state.settings.keepOpen ? 'checked' : ''}> 続けてどんどん追加する</label>`);
 }
@@ -1560,7 +1571,7 @@ function applyParsed(p) {
   if (sheet?.type !== 'add') return;
   sheet.title = p.title || sheet.title;
   if (p.date !== undefined) sheet.date = p.date;
-  if (p.start != null) { if (sheet.kind !== 'move') sheet.kind = 'timed'; sheet.start = p.start; sheet.end = p.end; if (!sheet.date) sheet.date = ymd(); }
+  if (p.start != null) { if (sheet.kind === 'plan') sheet.allDay = false; else if (sheet.kind !== 'move') sheet.kind = 'timed'; sheet.start = p.start; sheet.end = p.end; if (!sheet.date) sheet.date = ymd(); }
   else if (p.size) sheet.size = p.size;
   const found = p.date !== undefined || p.start != null;
   sheet.parsed = found ? `${whenLabel(sheet.date)}${p.start != null ? ' ' + hm(p.start) + '–' + hm(p.end) : ''}` : '';
@@ -1675,6 +1686,12 @@ function addSave() {
   if (sheet.kind === 'move') {
     // 移動：タスクではないので完了・XPなし。入力欄の文字はメモとして持つ
     state.moves.push({ id: uid(), due: sheet.date || ymd(), start: sheet.start, end: sheet.end, note: title, createdAt: Date.now() });
+  } else if (sheet.kind === 'plan') {
+    // 予定：これもタスクではない。終日か、時間つき
+    if (!title) { inp.focus(); return; }
+    const pl = { id: uid(), type: 'plan', title, due: sheet.date || ymd(), note: '', createdAt: Date.now() };
+    if (!sheet.allDay) Object.assign(pl, { start: sheet.start, end: sheet.end });
+    state.moves.push(pl);
   } else {
     if (!title) { inp.focus(); return; }
     const base = { id: uid(), title, steps: [], note: '', done: false, createdAt: Date.now() };
@@ -1689,6 +1706,7 @@ function addSave() {
     Object.assign(sheet, { title: '', parsed: '' });
     renderAddSheet(); $('#newTitle').focus();
     toast(sheet.kind === 'move' ? '移動を追加したよ' : `「${title}」を追加したよ`); render();
+    return;
   } else closeSheet();
 }
 
@@ -1728,16 +1746,20 @@ function autoSize(x) {
 /* ---------- 移動（タスクではない。完了もXPもなし。時間とメモだけ） ---------- */
 const findMove = id => state.moves.find(m => m.id === id);
 const findAny = id => find(id) || findMove(id);
-const moveLabel = m => (m.note || '').split('\n')[0].trim() || '移動';
+const moveLabel = m => m.type === 'plan' ? m.title : (m.note || '').split('\n')[0].trim() || '移動';
+const moveIcon = m => m.type === 'plan' ? '' : '🚃 ';
 function openMove(id) { if (!findMove(id)) return; sheet = { type: 'move', id }; renderMoveSheet(); }
 function renderMoveSheet() {
   const x = findMove(sheet.id);
   if (!x) return closeSheet();
-  openSheet(`<h3>🚃 移動</h3>
+  const isPlan = x.type === 'plan';
+  openSheet(`<h3>${isPlan ? '📅 予定' : '🚃 移動'}</h3>
+    ${isPlan ? `<input type="text" id="editPlanTitle" value="${esc(x.title)}">` : ''}
     ${dateLabel('editDate', x.due)}${seg('when', WHEN_OPTS.slice(0, 3), dueToWhen(x.due))}
-    <div class="label">時間</div>${timeRow('eStart', 'eEnd', x.start, x.end)}${ADJ_BTNS}
-    <div class="label">メモ<span class="sub">駅・乗り換えなど</span></div>
-    <textarea id="editNote" rows="3" placeholder="例：渋谷 13:05発 → 新宿">${esc(x.note || '')}</textarea>
+    <div class="label">時間</div>${isPlan ? seg('ptime', PTIME_OPTS, x.start == null ? 'allday' : 'timed') : ''}
+    ${x.start != null ? `<div style="margin-top:8px">${timeRow('eStart', 'eEnd', x.start, x.end)}</div>${ADJ_BTNS}` : ''}
+    <div class="label">メモ${isPlan ? '' : '<span class="sub">駅・乗り換えなど</span>'}</div>
+    <textarea id="editNote" rows="${isPlan ? 2 : 3}" placeholder="${isPlan ? 'なんでもメモ' : '例：渋谷 13:05発 → 新宿'}">${esc(x.note || '')}</textarea>
     <div class="sheet-foot">
       <button class="btn primary" data-action="close-sheet">とじる</button>
       <button class="btn danger" data-action="move-del">🗑 削除</button>
@@ -1956,17 +1978,40 @@ function pack(ev, uid, title, color, calName, calId, holiday) {
 function day(d) { return Utilities.formatDate(d, 'Asia/Tokyo', 'yyyy-MM-dd'); }
 `;
 // 毎朝Claudeが作る暗号化ファイル（events.enc）を、合言葉で開けて読む
+async function decryptEnc(enc) {
+  const b = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+  const te = new TextEncoder();
+  const base = await crypto.subtle.importKey('raw', te.encode(state.settings.syncKey.trim()), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b(enc.salt), iterations: 200000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(enc.iv) }, key, b(enc.data));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+// 手帳などから Claude が登録した「予定」（inbox.enc）を、1回だけアプリのデータに取り込む
+// 取り込んだあとはアプリの中のものなので、自由に動かしたり消したりできる（消したものが復活しないようIDを覚えておく）
+async function fetchInbox() {
+  let enc;
+  try { const r = await fetch('inbox.enc?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return; enc = await r.json(); }
+  catch (e) { return; }
+  let j;
+  try { j = await decryptEnc(enc); } catch (e) { return; }
+  const seen = new Set(state.inboxSeen || []);
+  let n = 0;
+  for (const it of j.items || []) {
+    if (!it.id || seen.has(it.id)) continue;
+    seen.add(it.id);
+    const pl = { id: it.id, type: 'plan', title: it.title, due: it.due, note: it.note || '', createdAt: Date.now() };
+    if (it.start != null) Object.assign(pl, { start: it.start, end: it.end });
+    state.moves.push(pl); n++;
+  }
+  state.inboxSeen = [...seen];
+  if (n) { save(); toast(`📅 予定を${n}件 取り込んだよ`); }
+}
 async function fetchBatch() {
   let enc;
   try { enc = await (await fetch('events.enc?t=' + Date.now(), { cache: 'no-store' })).json(); }
   catch (e) { throw new Error('まだ予定ファイルが届いていないみたい'); }
-  const b = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
   try {
-    const te = new TextEncoder();
-    const base = await crypto.subtle.importKey('raw', te.encode(state.settings.syncKey.trim()), 'PBKDF2', false, ['deriveKey']);
-    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b(enc.salt), iterations: 200000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
-    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(enc.iv) }, key, b(enc.data));
-    const j = JSON.parse(new TextDecoder().decode(plain));
+    const j = await decryptEnc(enc);
     state.batchAt = new Date(j.generatedAt).getTime() || Date.now();
     return j.events.map(e => ({ ...e, account: 'batch' }));
   } catch (e) { throw new Error('合言葉が違うみたい'); }
@@ -2023,6 +2068,7 @@ async function refreshEvents({ silent = false, from, to } = {}) {
   if (state.settings.syncKey) {
     try { const fresh = await fetchBatch(); items = items.filter(e => e.account !== 'batch').concat(fresh); }
     catch (e) { errors++; calError = e.message; }
+    await fetchInbox();
   }
   if (state.settings.gasUrl) {
     try {
@@ -2108,7 +2154,8 @@ const actions = {
       sheet.title = $('#newTitle')?.value ?? sheet.title;
       if (group === 'size') { sheet.size = v; return; }
       if (group === 'kind') { sheet.kind = v; if (v !== 'task' && !sheet.date) sheet.date = ymd(); }
-      if (group === 'when') { sheet.date = whenToDue(v); if (!sheet.date) { if (sheet.kind === 'move') sheet.date = ymd(); else sheet.kind = 'task'; } }
+      if (group === 'ptime') sheet.allDay = v === 'allday';
+      if (group === 'when') { sheet.date = whenToDue(v); if (!sheet.date) { if (sheet.kind === 'move' || sheet.kind === 'plan') sheet.date = ymd(); else sheet.kind = 'task'; } }
       renderAddSheet();
     }
     if (sheet?.type === 'task') {
@@ -2123,13 +2170,17 @@ const actions = {
     if (sheet?.type === 'move') {
       const x = findMove(sheet.id);
       if (group === 'when') x.due = whenToDue(v) || ymd();
+      if (group === 'ptime') {
+        if (v === 'allday') { delete x.start; delete x.end; }
+        else if (x.start == null) { x.start = 19 * 60; x.end = x.start + 120; }
+      }
       save(); render(); renderMoveSheet();
     }
   },
   'step-toggle': el => { toggleStep(sheet.id, el.dataset.sid, el); setTimeout(() => sheet?.type === 'task' && renderTaskSheet(), 450); },
   'step-del': el => { const x = find(sheet.id); x.steps = x.steps.filter(s => s.id !== el.dataset.sid); autoSize(x); save(); renderTaskSheet(); },
   'move-open': el => openMove(el.dataset.id),
-  'move-del': () => { if (!confirm('この移動を削除する？')) return; state.moves = state.moves.filter(m => m.id !== sheet.id); save(); closeSheet(); },
+  'move-del': () => { if (!confirm(findMove(sheet.id)?.type === 'plan' ? 'この予定を削除する？' : 'この移動を削除する？')) return; state.moves = state.moves.filter(m => m.id !== sheet.id); save(); closeSheet(); },
   'step-add': () => stepAdd(),
   'tl-prev': () => { tlOffset--; tlNeedsScroll = true; render(); },
   'tl-next': () => { tlOffset++; tlNeedsScroll = true; render(); },
@@ -2210,6 +2261,7 @@ document.addEventListener('input', e => {
   if (e.target.dataset.note) { (state.notes ||= {})[e.target.dataset.note] = e.target.value; save(); return; }
   if (e.target.id === 'newTitle' && sheet?.type === 'add') { sheet.title = e.target.value; return; }
   if (sheet?.type === 'move' && e.target.id === 'editNote') { findMove(sheet.id).note = e.target.value; save(); return; }
+  if (sheet?.type === 'move' && e.target.id === 'editPlanTitle') { const m = findMove(sheet.id); m.title = e.target.value.trim() || m.title; save(); return; }
   if (sheet?.type !== 'task') return;
   const x = find(sheet.id);
   if (e.target.id === 'editTitle') { x.title = e.target.value.trim() || x.title; save(); }
@@ -2228,7 +2280,7 @@ document.addEventListener('change', e => {
     if (!isAdd) { save(); render(); }
   }
   if (t.id === 'editDate' && sheet?.type === 'move') { const x = findMove(sheet.id); x.due = t.value || x.due; save(); renderMoveSheet(); render(); }
-  if (t.id === 'addDate' && sheet?.type === 'add') { sheet.title = $('#newTitle').value; sheet.date = t.value || null; if (!sheet.date) { if (sheet.kind === 'move') sheet.date = ymd(); else sheet.kind = 'task'; } renderAddSheet(); }
+  if (t.id === 'addDate' && sheet?.type === 'add') { sheet.title = $('#newTitle').value; sheet.date = t.value || null; if (!sheet.date) { if (sheet.kind === 'move' || sheet.kind === 'plan') sheet.date = ymd(); else sheet.kind = 'task'; } renderAddSheet(); }
   if (t.id === 'editDate' && sheet?.type === 'task') { const x = find(sheet.id); x.due = t.value || null; if (!x.due) { delete x.start; delete x.end; } save(); renderTaskSheet(); render(); }
   if (t.id === 'syncKey') { state.settings.syncKey = t.value.trim(); save(); if (state.settings.syncKey) refreshEvents(); else { calError = ''; render(); } }
   if (t.id === 'gasUrl') {

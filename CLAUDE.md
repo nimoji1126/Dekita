@@ -12,7 +12,16 @@
 
 1. Google Calendar コネクタの list_events で、primary カレンダーの予定を **今日の7日前 0:00〜60日後 0:00（Asia/Tokyo）** 取得する（pageSize 250、orderBy startTime。nextPageToken があれば最後のページまで）
 2. 取得結果を `sync/raw-1.json`, `sync/raw-2.json` … に保存する（`sync/` はコミットしない）。結果がファイルに保存された場合はそのファイルを使えばよい
-3. `python3 tools/build_events.py sync/raw-*.json > events.json`（予定名・場所・説明・参加者・URL・元のIDはここで全部消える。titleは全部「予定あり」）
+3. `python3 tools/build_events.py sync/raw-*.json > events.json`（予定名・場所・説明・参加者・URL・元のIDはここで全部消える。titleは全部「予定あり」。名前に「NG」が入った4時間以上のブロックは本人の希望で入れない）
 4. 暗号化：`DEKITA_KEY='<合言葉>' node tools/encrypt.mjs events.json events.enc`
 5. `events.json` と `sync/` を削除し、`events.enc` だけを `gh-pages` にコミットして `git push origin gh-pages gh-pages:main`
 6. 合言葉はこのリポジトリには書かない（予約タスクの指示文の中にだけある）。予定の中身（名前など）は報告にも書かない。件数だけ報告する
+
+## 手帳などの予定を登録する（inbox.enc）
+
+ユーザーが「この予定を登録して」と頼んだときの方法。アプリは合言葉で `inbox.enc` を開き、まだ取り込んでいないIDの予定を「📅 予定」（タスクではない。完了・XPなし）として1回だけ取り込む。取り込んだ後はアプリ内で自由に編集・削除できる。
+
+1. `inbox.json` を作る：`{"generatedAt": "...", "items": [{"id": "一意のID", "title": "名前", "due": "2026-12-05", "start": 1140, "end": 1320, "note": ""}]}`（start/end は0時からの分。終日なら省く）
+2. 今ある inbox.enc の中身を残したい場合は、復号して items を足す（IDが同じものは二重に入らない）
+3. `DEKITA_KEY='<合言葉>' node tools/encrypt.mjs inbox.json inbox.enc` → `inbox.json` は削除して、`inbox.enc` だけコミット
+4. 予定の名前はコミットメッセージや報告に書かない（リポジトリは公開なので）
