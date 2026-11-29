@@ -273,6 +273,8 @@ input[type=date]{font-size:15px;padding:9px 12px;margin-top:8px}
 .blk.evb.past{opacity:.45}
 .blk.tk{background:var(--card);border:2px solid var(--coral);display:flex;gap:6px;align-items:flex-start;padding:2px 6px;cursor:pointer;box-shadow:0 2px 8px color-mix(in srgb,var(--coral) 25%,transparent)}
 .blk.tk.short{align-items:center;padding-top:0;padding-bottom:0}
+.blk.tk{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.blk.tk.lifting{opacity:.35;box-shadow:none}
 .blk.tk.done{border-color:var(--mint);background:var(--done-soft);box-shadow:none}
 .blk.tk.done b{text-decoration:line-through;color:var(--sub)}
 .blk .bt{min-width:0;flex:1}
@@ -296,10 +298,13 @@ input[type=date]{font-size:15px;padding:9px 12px;margin-top:8px}
 
 /* ===== 追加シート：タイトル行・マイク ===== */
 .title-row{display:flex;gap:8px}
-.title-row input{flex:1;min-width:0}
-.mic{flex:none;width:54px;border:0;border-radius:14px;background:var(--grad);color:var(--on-grad);display:grid;place-items:center}
-.mic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
-.mic.on{animation:pulse 1s infinite}
+.title-wrap{flex:1;min-width:0;position:relative}
+.title-wrap input{padding-right:44px}
+.mic{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:0;border-radius:50%;background:none;color:var(--sub);display:grid;place-items:center;padding:0}
+.mic svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.mic.on{color:var(--coral);background:color-mix(in srgb,var(--coral) 14%,transparent);animation:pulse 1s infinite}
+.ok{flex:none;border:0;border-radius:14px;background:var(--grad);color:var(--on-grad);font:inherit;font-weight:800;font-size:15px;padding:0 16px}
+.ok:active{transform:scale(.96)}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--coral) 55%,transparent)}100%{box-shadow:0 0 0 14px transparent}}
 .link.small{display:block;margin:8px 2px 0;font-size:12px;padding:0}
 .parsed{margin-top:8px;background:var(--acc-soft);color:var(--acc-ink);border-radius:12px;padding:8px 10px;font-size:13px;font-weight:800}
@@ -479,7 +484,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -577,7 +582,7 @@ const sortTasks = (a, b) => {
   return (SIZE_ORDER[a.size] - SIZE_ORDER[b.size]) || (a.createdAt - b.createdAt);
 };
 const todayDoneCount = () => { const t = ymd(); return state.log.filter(l => l.day === t && l.type !== 'focus').length; };
-const isEditing = () => !!sheet || !!drag || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+const isEditing = () => !!sheet || !!drag || !!mv || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
 
 /* =========================================================
    画面を描く
@@ -866,12 +871,15 @@ function yToMin(clientY) {
   return Math.min(1440, Math.max(tlStartMin(), tlStartMin() + (clientY - r.top) / PPM));
 }
 function onTlTouchStart(e) {
-  if (e.touches.length !== 1 || e.target.closest('.blk.tk')) return;
+  if (e.touches.length !== 1) return;
+  const blk = e.target.closest('.blk.tk');
+  if (blk) { if (!e.target.closest('.check')) startMove(blk, e.touches[0], false); return; }
   const p = e.touches[0];
   drag = { x: p.clientX, y: p.clientY, lastY: p.clientY, active: false, moved: false };
   drag.timer = setTimeout(beginDrag, 350);
 }
 function onTlTouchMove(e) {
+  if (mv) return moveTouch(e);
   if (!drag) return;
   const p = e.touches[0];
   if (!drag.active) {
@@ -884,13 +892,16 @@ function onTlTouchMove(e) {
   updateSel();
 }
 function onTlTouchEnd(e) {
+  if (mv) { clearTimeout(mv.timer); if (mv.active) { e.preventDefault(); finishMove(); } else mv = null; return; }
   if (!drag) return;
   clearTimeout(drag.timer);
   if (drag.active) { e.preventDefault(); finishDrag(); }
   else drag = null; // ふつうのタップ → クリックとして処理される
 }
 function onTlMouseDown(e) {
-  if (e.button !== 0 || e.target.closest('.blk.tk') || drag) return;
+  if (e.button !== 0 || drag || mv) return;
+  const blk = e.target.closest('.blk.tk');
+  if (blk) { if (!e.target.closest('.check')) startMove(blk, e, true); return; }
   e.preventDefault();
   drag = { x: e.clientX, y: e.clientY, lastY: e.clientY, active: false, moved: false, mouse: true };
   beginDrag();
@@ -942,7 +953,85 @@ function finishDrag() {
   suppressClickUntil = Date.now() + 600;
   openAddTimed(addDays(tlOffset), s, e);
 }
+/* ---------- 時間つきタスクを長押し→上下に動かして時間を変える ---------- */
+// 長さはそのまま、5分刻みで開始時刻だけ動く。PCはマウスでそのままドラッグ
+let mv = null;
+const rawMin = clientY => tlStartMin() + (clientY - $('#tlArea').getBoundingClientRect().top) / PPM;
+function startMove(blk, p, mouse) {
+  const x = find(blk.dataset.id);
+  if (!x || x.start == null) return;
+  mv = { id: x.id, blk, x: p.clientX, y: p.clientY, lastY: p.clientY, active: false, mouse, dur: x.end - x.start, s: x.start };
+  if (mouse) {
+    const move = ev => {
+      if (!mv) return;
+      mv.lastY = ev.clientY;
+      if (!mv.active && Math.hypot(ev.clientX - mv.x, ev.clientY - mv.y) > 5) beginMove();
+      if (mv.active) updateMove();
+    };
+    const up = () => { removeEventListener('mousemove', move); if (mv?.active) finishMove(); else mv = null; };
+    addEventListener('mousemove', move);
+    addEventListener('mouseup', up, { once: true });
+  } else mv.timer = setTimeout(beginMove, 350);
+}
+function moveTouch(e) {
+  const p = e.touches[0];
+  if (!mv.active) {
+    // 長押しになる前に指が動いた → ふつうのスクロール
+    if (Math.hypot(p.clientX - mv.x, p.clientY - mv.y) > 8) { clearTimeout(mv.timer); mv = null; }
+    return;
+  }
+  e.preventDefault();
+  mv.lastY = p.clientY;
+  updateMove();
+}
+function beginMove() {
+  if (!mv) return;
+  mv.active = true;
+  mv.m0 = rawMin(mv.y);
+  mv.s0 = mv.s;
+  if (!mv.mouse) vibrate('step');
+  mv.blk.classList.add('lifting');
+  $('#tlSel').hidden = false;
+  updateMove();
+  moveEdgeScroll();
+}
+function updateMove() {
+  if (!mv?.active) return;
+  let s = snap(mv.s0 + rawMin(mv.lastY) - mv.m0);
+  s = Math.max(0, Math.min(1440 - mv.dur, s));
+  if (!mv.mouse && s !== mv.s && state.settings.vibe && navigator.vibrate) navigator.vibrate(4);
+  mv.s = s;
+  const e = s + mv.dur, sel = $('#tlSel'), st = tlStartMin();
+  sel.style.top = (s - st) * PPM + 'px';
+  sel.style.height = Math.max(MIN_BLOCK, mv.dur * PPM) + 'px';
+  sel.classList.toggle('top', s - st < 40);
+  sel.querySelector('span').textContent = `${hm(s)} – ${hm(e)} に動かす`;
+}
+function moveEdgeScroll() {
+  if (!mv?.active) return;
+  const box = $('#tlScroll'), r = box.getBoundingClientRect();
+  let v = 0;
+  if (mv.lastY > r.bottom - 50) v = Math.min(5, (mv.lastY - (r.bottom - 50)) / 10);
+  else if (mv.lastY < r.top + 50) v = -Math.min(5, (r.top + 50 - mv.lastY) / 10);
+  if (v) { box.scrollTop += v; updateMove(); }
+  mv.raf = requestAnimationFrame(moveEdgeScroll);
+}
+function finishMove() {
+  cancelAnimationFrame(mv.raf);
+  const { id, s, dur } = mv;
+  mv = null;
+  suppressClickUntil = Date.now() + 600;
+  const x = find(id);
+  if (x && s !== x.start) {
+    x.start = s; x.end = s + dur;
+    save(); sound('step');
+    toast(`${hm(s)}–${hm(s + dur)} に動かしたよ`);
+  }
+  render();
+}
+
 function cancelDrag() {
+  if (mv) { clearTimeout(mv.timer); cancelAnimationFrame(mv.raf); mv = null; render(); return; }
   if (!drag) return;
   clearTimeout(drag.timer); cancelAnimationFrame(drag.raf);
   drag = null;
@@ -1396,8 +1485,11 @@ function renderAddSheet() {
   const s = sheet;
   openSheet(`<h3>なにやる？</h3>
     <div class="title-row">
-      <input type="text" id="newTitle" value="${esc(s.title)}" placeholder="例：明日14時から1時間 台本チェック" enterkeyhint="done" autocomplete="off">
-      <button class="mic" data-action="voice" aria-label="音声で入力">${MIC_SVG}</button>
+      <div class="title-wrap">
+        <input type="text" id="newTitle" value="${esc(s.title)}" placeholder="例：明日14時から1時間 台本チェック" enterkeyhint="done" autocomplete="off">
+        <button class="mic" data-action="voice" aria-label="音声で入力">${MIC_SVG}</button>
+      </div>
+      <button class="ok" data-action="add-save">決定</button>
     </div>
     ${s.parsed ? `<div class="parsed">✨ ${esc(s.parsed)} で読み取ったよ。違ったら下で直してね</div>` : `<button class="link small" data-action="parse-text">✨ 書いた文から日時を読み取る</button>`}
     <div class="label">どう登録する？</div>${seg('kind', KIND_OPTS, s.kind)}
@@ -2022,6 +2114,7 @@ const actions = {
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-action]');
+  if (el && Date.now() < suppressClickUntil && el.closest('#tlArea')) return; // 動かした直後のクリックで開かないように
   if (el && actions[el.dataset.action]) actions[el.dataset.action](el, e);
   else if (e.target.closest('#tlArea')) tlTap(e);
 });
