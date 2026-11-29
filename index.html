@@ -144,6 +144,11 @@ input[type=date].dmini{width:auto;margin:0;font-size:14px;padding:5px 10px;borde
 .sheet-panel .label{margin:12px 2px 6px}
 .sheet-foot{display:flex;gap:8px;align-items:stretch;margin-top:12px}
 .sheet-foot .btn{margin:0}
+.pv-kind{font-size:13px;font-weight:800;color:var(--sub);margin-top:4px}
+.pv-title{font-size:22px;margin:4px 0 6px;word-break:break-word}
+.pv-when{font-weight:800;color:var(--acc-ink);background:var(--acc-soft);display:inline-block;border-radius:10px;padding:5px 10px;font-size:14px}
+.pv-note{margin-top:14px;background:var(--card);border-radius:14px;padding:12px 14px;white-space:pre-wrap;word-break:break-word;line-height:1.7;font-size:16px;max-height:50vh;overflow:auto}
+.pv-note a{color:var(--purple);word-break:break-all}
 .sheet-foot .btn.danger{flex:none;width:auto;padding:14px 12px}
 .seg{display:flex;gap:8px;flex-wrap:wrap}
 .seg button{flex:1;min-width:64px;border:2px solid var(--line);background:var(--card);border-radius:14px;padding:10px 4px;font-weight:800;font-size:14px}
@@ -502,7 +507,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.7.1';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -1485,10 +1490,13 @@ function nextModal() {
 /* =========================================================
    シート（追加・詳細・おまかせ）
    ========================================================= */
+// メモ欄は中身に合わせて高さを伸ばす（全部見えるように）
+const autoGrow = el => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 4 + 'px'; };
 function openSheet(html) {
   const p = $('#sheetPanel'), keepScroll = $('#sheet').classList.contains('open') ? p.scrollTop : 0;
   if (!$('#sheet').classList.contains('open')) hideToast();
   p.innerHTML = `<div class="grab"></div>` + html;
+  p.querySelectorAll('#editNote').forEach(autoGrow);
   $('#sheet').classList.add('open');
   p.scrollTop = keepScroll;
 }
@@ -1748,10 +1756,27 @@ const findMove = id => state.moves.find(m => m.id === id);
 const findAny = id => find(id) || findMove(id);
 const moveLabel = m => m.type === 'plan' ? m.title : (m.note || '').split('\n')[0].trim() || '移動';
 const moveIcon = m => m.type === 'plan' ? '' : '🚃 ';
-function openMove(id) { if (!findMove(id)) return; sheet = { type: 'move', id }; renderMoveSheet(); }
+// タップしたらまず「見る画面」（メモを全部読める）。✏️ で編集画面へ
+function openMove(id) { if (!findMove(id)) return; sheet = { type: 'move', id, edit: false }; renderMoveSheet(); }
+// メモの中のURLはタップで開けるように
+const linkify = t => esc(t).replace(/https?:\/\/[^\s<>"']+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+function renderMoveView(x) {
+  const isPlan = x.type === 'plan';
+  const when = `${fmtDate(x.due)} ${x.start == null ? '終日' : `${hm(x.start)}–${hm(x.end)}（${durLabel(x.end - x.start)}）`}`;
+  openSheet(`<div class="pv">
+    <div class="pv-kind">${isPlan ? '📅 予定' : '🚃 移動'}</div>
+    <h3 class="pv-title">${esc(isPlan ? x.title : moveLabel(x))}</h3>
+    <div class="pv-when">${when}</div>
+    ${x.note ? `<div class="pv-note">${linkify(x.note)}</div>` : '<p class="help">メモはまだないよ</p>'}
+    <div class="sheet-foot">
+      <button class="btn primary" data-action="move-edit">✏️ 編集する</button>
+      <button class="btn" data-action="close-sheet">とじる</button>
+    </div></div>`);
+}
 function renderMoveSheet() {
   const x = findMove(sheet.id);
   if (!x) return closeSheet();
+  if (!sheet.edit) return renderMoveView(x);
   const isPlan = x.type === 'plan';
   openSheet(`<h3>${isPlan ? '📅 予定' : '🚃 移動'}</h3>
     ${isPlan ? `<input type="text" id="editPlanTitle" value="${esc(x.title)}">` : ''}
@@ -1761,7 +1786,7 @@ function renderMoveSheet() {
     <div class="label">メモ${isPlan ? '' : '<span class="sub">駅・乗り換えなど</span>'}</div>
     <textarea id="editNote" rows="${isPlan ? 2 : 3}" placeholder="${isPlan ? 'なんでもメモ' : '例：渋谷 13:05発 → 新宿'}">${esc(x.note || '')}</textarea>
     <div class="sheet-foot">
-      <button class="btn primary" data-action="close-sheet">とじる</button>
+      <button class="btn primary" data-action="move-view">✓ できた</button>
       <button class="btn danger" data-action="move-del">🗑 削除</button>
     </div>`);
 }
@@ -2180,6 +2205,8 @@ const actions = {
   'step-toggle': el => { toggleStep(sheet.id, el.dataset.sid, el); setTimeout(() => sheet?.type === 'task' && renderTaskSheet(), 450); },
   'step-del': el => { const x = find(sheet.id); x.steps = x.steps.filter(s => s.id !== el.dataset.sid); autoSize(x); save(); renderTaskSheet(); },
   'move-open': el => openMove(el.dataset.id),
+  'move-edit': () => { sheet.edit = true; renderMoveSheet(); },
+  'move-view': () => { sheet.edit = false; renderMoveSheet(); },
   'move-del': () => { if (!confirm(findMove(sheet.id)?.type === 'plan' ? 'この予定を削除する？' : 'この移動を削除する？')) return; state.moves = state.moves.filter(m => m.id !== sheet.id); save(); closeSheet(); },
   'step-add': () => stepAdd(),
   'tl-prev': () => { tlOffset--; tlNeedsScroll = true; render(); },
@@ -2258,6 +2285,7 @@ document.addEventListener('keydown', e => {
   if (e.target.id === 'editTitle') e.target.blur();
 });
 document.addEventListener('input', e => {
+  if (e.target.id === 'editNote') autoGrow(e.target);
   if (e.target.dataset.note) { (state.notes ||= {})[e.target.dataset.note] = e.target.value; save(); return; }
   if (e.target.id === 'newTitle' && sheet?.type === 'add') { sheet.title = e.target.value; return; }
   if (sheet?.type === 'move' && e.target.id === 'editNote') { findMove(sheet.id).note = e.target.value; save(); return; }
