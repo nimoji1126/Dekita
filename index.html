@@ -150,6 +150,7 @@ input[type=date].dmini{width:auto;margin:0;font-size:14px;padding:5px 10px;borde
 .pv-note{margin-top:14px;background:var(--card);border-radius:14px;padding:12px 14px;white-space:pre-wrap;word-break:break-word;line-height:1.7;font-size:16px;max-height:50vh;overflow:auto}
 .pv-note a{color:var(--purple);word-break:break-all}
 .sheet-foot .btn.danger{flex:none;width:auto;padding:14px 12px}
+.sheet-foot .btn.sub{flex:none;width:auto;padding:14px 14px}
 .seg{display:flex;gap:8px;flex-wrap:wrap}
 .seg button{flex:1;min-width:64px;border:2px solid var(--line);background:var(--card);border-radius:14px;padding:10px 4px;font-weight:800;font-size:14px}
 .seg button.on{border-color:var(--purple);background:var(--acc-soft);color:var(--acc-ink)}
@@ -430,10 +431,15 @@ body.fit .modeseg .seg button{padding:7px 4px;font-size:13px}
 .daynav button{border:0;background:var(--card);box-shadow:var(--shadow);border-radius:11px;height:36px;min-width:36px;font-weight:800;font-size:16px;padding:0 8px}
 .daynav .tldate{flex:1;font-size:14px}
 .daynav .tldate.today{color:var(--coral)}
+.slide-l{animation:slideL .22s ease-out}.slide-r{animation:slideR .22s ease-out}
+@keyframes slideL{from{transform:translateX(24px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes slideR{from{transform:translateX(-24px);opacity:.4}to{transform:none;opacity:1}}
+.daynav .todaybtn{font-size:13px;color:var(--coral)}
 body.fit .next{padding:6px 10px;font-size:12px;margin-bottom:6px;flex:none}
 .chiprow{display:flex;gap:6px;overflow-x:auto;flex:none;margin-bottom:6px;padding-bottom:2px;scrollbar-width:none}
 .chiprow::-webkit-scrollbar{display:none}
 .chiprow .uchip{flex:none;white-space:nowrap;padding:5px 9px;font-size:12px}
+.chiprow .tkchip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px 3px 4px}
 .chiprow .lbl{flex:none;font-size:11px;font-weight:800;color:var(--sub);align-self:center}
 .tlbox{overflow-y:auto;background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);position:relative;overscroll-behavior:contain}
 .tlbox .tl{box-shadow:none;margin:0;border-radius:0}
@@ -507,7 +513,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.8.1';
+const APP_VERSION = '1.9';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -852,13 +858,14 @@ function renderTimeline() {
     ...allDay.map(e => `<span class="chip" style="flex:none;box-shadow:inset 4px 0 0 ${esc(e.color)}">${esc(e.title)}</span>`),
     ...state.moves.filter(m => m.due === date && m.start == null).map(m => `<button class="uchip plan" data-action="move-open" data-id="${m.id}">📅 ${esc(moveLabel(m))}</button>`),
     ...(untimed.length ? [`<span class="lbl">✅ タスクのみ</span>`] : []),
-    ...untimed.map(x => `<button class="uchip ${x.due < date ? 'carried' : ''}" data-action="open" data-id="${x.id}">${SIZES[x.size].icon} ${esc(x.title)}</button>`),
+    ...untimed.map(x => `<span class="uchip tkchip ${x.due < date ? 'carried' : ''}"><button class="check sm" data-action="toggle" data-id="${x.id}" aria-label="完了">${CHECK_SVG}</button><span data-action="open" data-id="${x.id}">${SIZES[x.size].icon} ${esc(x.title)}</span></span>`),
   ];
   return `
     <div class="daynav">
       <button data-action="tl-prev" aria-label="前の日">‹</button>
       <button class="tldate ${isToday ? 'today' : ''}" data-action="tl-today">${isToday ? '今日 ' : ''}${fmtDate(date)}</button>
       <button data-action="tl-next" aria-label="次の日">›</button>
+      ${!isToday ? `<button data-action="tl-today" class="todaybtn">今日</button>` : ''}
       ${isToday && state.tasks.some(x => !x.done && x.due && x.due <= t) ? `<button data-action="focus-pick" aria-label="集中モード">🎯</button>` : ''}
       ${hasCal() ? `<button data-action="cal-refresh" aria-label="予定を更新">↻</button>` : ''}
       <button data-action="day-style" aria-label="リスト表示">📋</button>
@@ -885,6 +892,25 @@ function scrollTimelineIfNeeded() {
   if (!box) return;
   box.scrollTop = tlOffset === 0 ? Math.max(0, (nowMin() - 60 - tlStartMin()) * PPM) : 0;
 }
+
+/* ---------- 左右スワイプで前の日・次の日（週・月表示なら前後の週・月）へ ---------- */
+let swipe = null;
+document.addEventListener('touchstart', e => {
+  swipe = null;
+  if (view !== 'today' || sheet || e.touches.length !== 1 || e.target.closest('.chiprow, input, textarea, select, .seg')) return;
+  const p = e.touches[0]; swipe = { x: p.clientX, y: p.clientY, t: Date.now() };
+}, { passive: true });
+document.addEventListener('touchmove', () => { if (drag?.active || mv?.active) swipe = null; }, { passive: true });
+document.addEventListener('touchend', e => {
+  const s0 = swipe; swipe = null;
+  if (!s0 || drag?.active || mv?.active || sheet) return;
+  const p = e.changedTouches[0], dx = p.clientX - s0.x, dy = p.clientY - s0.y;
+  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8 || Date.now() - s0.t > 800) return;
+  const dir = dx < 0 ? 1 : -1; // 左へはらう＝次、右へはらう＝前
+  const mode = state.settings.todayMode;
+  if (mode === 'week' || mode === 'month') { movePlanner(dir); return; }
+  if (mode === 'timeline') { tlOffset += dir; tlNeedsScroll = true; render(); $('#tlScroll')?.classList.add(dir > 0 ? 'slide-l' : 'slide-r'); }
+}, { passive: true });
 
 /* ---------- 指でなぞって範囲選択 ---------- */
 // スクロールと区別するため「長押し(約0.35秒)で選択モード → そのまま動かす」方式
@@ -1740,7 +1766,7 @@ function renderTaskSheet() {
     <div class="step-add"><input type="text" id="newStep" placeholder="${x.steps.length ? '次のステップ' : '最初の一歩は？（例：ファイルを開くだけ）'}" enterkeyhint="done" autocomplete="off"><button class="addbtn" data-action="step-add">＋</button></div>
     <div class="label">メモ</div><textarea id="editNote" rows="2" placeholder="なんでもメモ">${esc(x.note || '')}</textarea>
     <div class="sheet-foot">
-      ${!x.done ? `<button class="btn primary" data-action="focus-open" data-id="${x.id}">🎯 集中モードで始める</button>` : ''}
+      ${!x.done ? `<button class="btn primary" data-action="sheet-done">✓ 完了</button><button class="btn sub" data-action="focus-open" data-id="${x.id}">🎯 集中</button>` : `<button class="btn" data-action="sheet-undo">↩ 未完了にもどす</button>`}
       <button class="btn danger" data-action="task-del">🗑 削除</button>
     </div>`);
 }
@@ -2203,6 +2229,8 @@ const actions = {
   add: () => openAdd({ ...(view === 'today' && state.settings.todayMode === 'timeline' ? { date: addDays(tlOffset) } : {}) }),
   'add-save': () => addSave(),
   'close-sheet': () => closeSheet(),
+  'sheet-done': () => { const id = sheet?.id; closeSheet(); completeTask(id); },
+  'sheet-undo': () => { const id = sheet?.id; closeSheet(); undoTask(id); },
   toggle: el => { const x = find(el.dataset.id); x?.done ? undoTask(x.id) : completeTask(el.dataset.id, el); },
   open: el => openTask(el.dataset.id),
   today: el => { const x = find(el.dataset.id); x.due = ymd(); save(); sound('step'); toast('今日のリストに入れたよ'); render(); },
