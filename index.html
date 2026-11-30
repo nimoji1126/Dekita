@@ -520,7 +520,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.10';
+const APP_VERSION = '1.11';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -2120,22 +2120,40 @@ async function fetchInbox() {
   catch (e) { return; }
   let j;
   try { j = await decryptEnc(enc); } catch (e) { return; }
-  const seen = new Set(state.inboxSeen || []);
-  let n = 0;
+  const seen = new Set(state.inboxSeen || []), revs = state.inboxRev || (state.inboxRev = {});
+  let n = 0, u = 0;
   for (const it of j.items || []) {
-    if (!it.id || seen.has(it.id)) continue;
+    if (!it.id) continue;
+    if (seen.has(it.id)) {
+      // 取り込み済みのものへの「修正」：rev が新しいときだけ、changed に書いた項目だけ上書き（自分で直した他の項目はそのまま）
+      if (!(it.rev > (revs[it.id] || 1))) continue;
+      revs[it.id] = it.rev;
+      const x = find(it.id) || findMove(it.id);
+      if (!x) continue; // 自分で消したものは戻さない
+      for (const k of it.changed || []) {
+        if (it[k] == null) delete x[k]; else x[k] = it[k];
+        if (k === 'title' && x.type !== 'plan' && !('steps' in x)) x.note = it.title + (x.note ? '\n' + x.note.split('\n').slice(1).join('\n') : ''); // 移動はタイトル＝メモの1行目
+      }
+      if ('steps' in x && x.start != null) x.size = sizeFromDur(x.end - x.start);
+      u++; continue;
+    }
     seen.add(it.id);
+    if (it.rev) revs[it.id] = it.rev;
     if (it.kind === 'task') { // タスクとして届いたもの（時間があれば時間つきタスク）
       const x = { id: it.id, title: it.title, steps: [], note: it.note || '', done: false, createdAt: Date.now(), due: it.due || null, size: 'm' };
       if (it.start != null) Object.assign(x, { start: it.start, end: it.end, size: sizeFromDur(it.end - it.start) });
       state.tasks.push(x); n++; continue;
+    }
+    if (it.kind === 'move') { // 移動として届いたもの（メモの1行目が表示名）
+      state.moves.push({ id: it.id, due: it.due, start: it.start, end: it.end, note: it.title + (it.note ? '\n' + it.note : ''), createdAt: Date.now() });
+      n++; continue;
     }
     const pl = { id: it.id, type: 'plan', title: it.title, due: it.due, note: it.note || '', createdAt: Date.now() };
     if (it.start != null) Object.assign(pl, { start: it.start, end: it.end });
     state.moves.push(pl); n++;
   }
   state.inboxSeen = [...seen];
-  if (n) { save(); toast(`📅 予定・タスクを${n}件 取り込んだよ`); }
+  if (n || u) { save(); render(); toast([n && `📅 ${n}件 取り込んだよ`, u && `✏️ ${u}件 直したよ`].filter(Boolean).join('・')); }
 }
 async function fetchBatch() {
   let enc;
