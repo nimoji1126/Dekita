@@ -150,6 +150,12 @@ input[type=date].dmini{width:auto;margin:0;font-size:14px;padding:5px 10px;borde
 .pv-note{margin-top:14px;background:var(--card);border-radius:14px;padding:12px 14px;white-space:pre-wrap;word-break:break-word;line-height:1.7;font-size:16px;max-height:50vh;overflow:auto}
 .pv-note a{color:var(--purple);word-break:break-all}
 .sheet-foot .btn.danger{flex:none;width:auto;padding:14px 12px}
+.titlerow{display:flex;align-items:center;gap:10px}
+.titlerow input{flex:1;min-width:0;margin:0}
+.titlerow .pv-title{flex:1}
+.check.on{background:var(--mint);border-color:var(--mint)}
+.check.on svg{stroke-dashoffset:0}
+.pdone{opacity:.55;text-decoration:line-through}
 .sheet-foot .btn.sub{flex:none;width:auto;padding:14px 14px}
 .seg{display:flex;gap:8px;flex-wrap:wrap}
 .seg button{flex:1;min-width:64px;border:2px solid var(--line);background:var(--card);border-radius:14px;padding:10px 4px;font-weight:800;font-size:14px}
@@ -514,7 +520,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.9.2';
+const APP_VERSION = '1.10';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -683,7 +689,7 @@ function renderToday() {
   const goalCard = `${modeBar}
     <div class="daynav"><span class="help" style="flex:1;margin:0">📋 リストで表示中</span><button data-action="day-style">🕒 タイムラインに戻す</button></div>`;
   const mvs = state.moves.filter(m => m.due === t).sort((a, b) => (a.start ?? -1) - (b.start ?? -1));
-  const mvHtml = mvs.length ? `<h2>予定・移動</h2><section class="card">${mvs.map(m => `<div class="ev" data-action="move-open" data-id="${m.id}"><i class="bar" style="background:${m.type === 'plan' ? 'var(--purple)' : 'var(--sub)'}"></i><div class="tm">${m.start == null ? '終日' : `${hm(m.start)}<br><small>${hm(m.end)}</small>`}</div><div class="evt">${moveIcon(m)}${esc(moveLabel(m))}</div></div>`).join('')}</section>` : '';
+  const mvHtml = mvs.length ? `<h2>予定・移動</h2><section class="card">${mvs.map(m => `<div class="ev" data-action="move-open" data-id="${m.id}"><i class="bar" style="background:${m.type === 'plan' ? 'var(--purple)' : 'var(--sub)'}"></i><div class="tm">${m.start == null ? '終日' : `${hm(m.start)}<br><small>${hm(m.end)}</small>`}</div><div class="evt ${m.done ? 'pdone' : ''}">${moveIcon(m)}${esc(moveLabel(m))}</div></div>`).join('')}</section>` : '';
   return `${goalCard}
     ${renderEvents()}
     ${mvHtml}
@@ -845,7 +851,7 @@ function renderTimeline() {
     }
     if (it.kind === 'mv') {
       const m = it.mv;
-      return `<div class="blk mvb ${m.type === 'plan' ? 'plan' : ''} ${short}" style="${pos}" data-action="move-open" data-id="${m.id}">${m.type === 'plan' ? '' : '<span class="mvi">🚃</span>'}
+      return `<div class="blk mvb ${m.type === 'plan' ? 'plan' : ''} ${m.done ? 'pdone' : ''} ${short}" style="${pos}" data-action="move-open" data-id="${m.id}">${m.type === 'plan' ? '' : '<span class="mvi">🚃</span>'}
         <div class="bt"><b>${esc(moveLabel(m))}</b><small>${hm(m.start)}–${hm(m.end)}</small></div></div>`;
     }
     const x = it.task;
@@ -857,7 +863,7 @@ function renderTimeline() {
   const nowY = (nowMin() - startMin) * PPM;
   const chips = [
     ...allDay.map(e => `<span class="chip" style="flex:none;box-shadow:inset 4px 0 0 ${esc(e.color)}">${esc(e.title)}</span>`),
-    ...state.moves.filter(m => m.due === date && m.start == null).map(m => `<button class="uchip plan" data-action="move-open" data-id="${m.id}">📅 ${esc(moveLabel(m))}</button>`),
+    ...state.moves.filter(m => m.due === date && m.start == null).map(m => `<button class="uchip plan ${m.done ? 'pdone' : ''}" data-action="move-open" data-id="${m.id}">📅 ${esc(moveLabel(m))}</button>`),
     ...(untimed.length ? [`<span class="lbl">✅ タスクのみ</span>`] : []),
     ...untimed.map(x => `<span class="uchip tkchip ${x.due < date ? 'carried' : ''}"><button class="check sm" data-action="toggle" data-id="${x.id}" aria-label="完了">${CHECK_SVG}</button><span data-action="open" data-id="${x.id}">${SIZES[x.size].icon} ${esc(x.title)}</span></span>`),
   ];
@@ -1135,11 +1141,11 @@ function dayData(date) {
 function plItems(dd, date) {
   const t = ymd();
   const ev = e => `<div class="wk-it ci"><span class="tm">${fmtHM(e.start)}</span><i style="background:${esc(e.color)}"></i><span class="tt">${esc(e.title)}</span></div>`;
-  const mv = m => `<div class="wk-it ci mv" data-action="move-open" data-id="${m.id}"><span class="tm">${hm(m.start)}</span><span class="tt">${moveIcon(m)}${esc(moveLabel(m))}</span></div>`;
+  const mv = m => `<div class="wk-it ci mv ${m.done ? 'pdone' : ''}" data-action="move-open" data-id="${m.id}"><span class="tm">${hm(m.start)}</span><span class="tt">${moveIcon(m)}${esc(moveLabel(m))}</span></div>`;
   const tk = x => `<div class="wk-it ci tk ${x.done ? 'done' : ''}"><button class="cb" data-action="toggle" data-id="${x.id}" aria-label="完了">${CHECK_SVG}</button>
     <span class="tt" data-action="open" data-id="${x.id}">${x.start != null && x.due === date ? `<span class="tm">${hm(x.start)}</span>` : ''}${esc(x.title)}</span>${!x.done && x.due < date && date === t ? '<em>持ち越し</em>' : ''}</div>`;
   return dd.allDay.map(e => `<span class="wk-ad ci" style="--c:${esc(e.color)}">${esc(e.title)}</span>`).join('')
-    + dd.plansAllDay.map(m => `<span class="wk-ad ci plan" style="--c:var(--purple)" data-action="move-open" data-id="${m.id}">${esc(m.title)}</span>`).join('')
+    + dd.plansAllDay.map(m => `<span class="wk-ad ci plan ${m.done ? 'pdone' : ''}" style="--c:var(--purple)" data-action="move-open" data-id="${m.id}">${esc(m.title)}</span>`).join('')
     + dd.timedList.map(i => i.k === 'ev' ? ev(i.e) : i.k === 'mv' ? mv(i.x) : tk(i.x)).join('')
     + dd.taskOnly.map(tk).join('');
 }
@@ -1527,6 +1533,40 @@ function openSheet(html) {
   $('#sheet').classList.add('open');
   p.scrollTop = keepScroll;
 }
+// 編集画面は「決定」を押すまで仮の変更。決定せずに閉じたら元に戻す
+function snapOf(id) {
+  let i = state.tasks.findIndex(z => z.id === id);
+  if (i >= 0) return { col: 'tasks', idx: i, json: JSON.stringify(state.tasks[i]) };
+  i = state.moves.findIndex(z => z.id === id);
+  return i >= 0 ? { col: 'moves', idx: i, json: JSON.stringify(state.moves[i]) } : null;
+}
+function syncTitleInputs() { // 入力中のタイトルも反映してから比べる
+  const t = $('#editTitle'), pt = $('#editPlanTitle');
+  if (t && sheet?.type === 'task') { const x = find(sheet.id); if (x && t.value.trim()) x.title = t.value.trim(); }
+  if (pt && sheet?.type === 'move') { const x = findMove(sheet.id); if (x && pt.value.trim()) x.title = pt.value.trim(); }
+}
+function sheetDirty() {
+  if (!sheet?.snap) return false;
+  syncTitleInputs();
+  const now = snapOf(sheet.id);
+  return !now || now.col !== sheet.snap.col || now.json !== sheet.snap.json;
+}
+function restoreSnap() {
+  const sn = sheet?.snap; if (!sn) return;
+  const cur = find(sheet.id) || findMove(sheet.id), back = JSON.parse(sn.json);
+  // ステップのチェックや完了はXPと結びついているので、今の状態のまま残す
+  if (cur) { for (const k of ['done', 'doneAt', 'doneDay']) if (k in cur) back[k] = cur[k]; for (const st of back.steps || []) { const c = (cur.steps || []).find(z => z.id === st.id); if (c) st.done = c.done; } }
+  state.tasks = state.tasks.filter(z => z.id !== sheet.id); state.moves = state.moves.filter(z => z.id !== sheet.id);
+  state[sn.col].splice(Math.min(sn.idx, state[sn.col].length), 0, JSON.parse(sn.json));
+  save();
+}
+// 「とじる」・まわりのタップで閉じるとき：決定していない変更があれば確認
+function tryCloseSheet() {
+  if (sheet?.type === 'add' && ($('#newTitle')?.value || '').trim() && !confirm('入力した内容は消えます。よいですか？')) return;
+  if (sheetDirty()) { if (!confirm('決定していない変更は消えます。よいですか？')) return; restoreSnap(); }
+  closeSheet();
+}
+function commitSheet() { syncTitleInputs(); if (sheet) delete sheet.snap; save(); }
 function closeSheet() { if (!sheet && !$('#sheet').classList.contains('open')) return; $('#sheet').classList.remove('open'); sheet = null; render(); }
 const seg = (group, opts, cur) => `<div class="seg">${opts.map(([v, l]) => `<button type="button" data-action="seg" data-group="${group}" data-v="${v}" class="${v === cur ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 
@@ -1747,7 +1787,7 @@ function addSave() {
 function openTask(id) {
   const x = find(id);
   if (!x) return;
-  sheet = { type: 'task', id };
+  sheet = { type: 'task', id, snap: snapOf(id) };
   renderTaskSheet();
 }
 function renderTaskSheet() {
@@ -1755,7 +1795,7 @@ function renderTaskSheet() {
   if (!x) return closeSheet();
   const sd = x.steps.filter(s => s.done).length;
   openSheet(`
-    <input type="text" id="editTitle" value="${esc(x.title)}">
+    <div class="titlerow"><button class="check ${x.done ? 'on' : ''}" data-action="sheet-check" aria-label="${x.done ? '未完了にもどす' : '完了'}">${CHECK_SVG}</button><input type="text" id="editTitle" value="${esc(x.title)}"></div>
     ${dateLabel('editDate', x.due)}${seg('when', WHEN_OPTS, dueToWhen(x.due))}
     <div class="label">どう登録する？</div><div class="kind4">${seg('kind', ADD_KIND_OPTS, x.start != null ? 'timed' : 'task')}</div>
     ${x.start != null ? `<div style="margin-top:8px">${timeRow('eStart', 'eEnd', x.start, x.end)}</div>${ADJ_BTNS}` : ''}
@@ -1767,7 +1807,8 @@ function renderTaskSheet() {
     <div class="step-add"><input type="text" id="newStep" placeholder="${x.steps.length ? '次のステップ' : '最初の一歩は？（例：ファイルを開くだけ）'}" enterkeyhint="done" autocomplete="off"><button class="addbtn" data-action="step-add">＋</button></div>
     <div class="label">メモ</div><textarea id="editNote" rows="2" placeholder="なんでもメモ">${esc(x.note || '')}</textarea>
     <div class="sheet-foot">
-      ${!x.done ? `<button class="btn primary" data-action="sheet-done">✓ 完了</button><button class="btn sub" data-action="focus-open" data-id="${x.id}">🎯 集中</button>` : `<button class="btn" data-action="sheet-undo">↩ 未完了にもどす</button>`}
+      <button class="btn primary" data-action="sheet-save">決定</button>
+      ${!x.done ? `<button class="btn sub" data-action="focus-open" data-id="${x.id}">🎯 集中</button>` : ''}
       <button class="btn danger" data-action="task-del">🗑 削除</button>
     </div>`);
 }
@@ -1794,7 +1835,7 @@ function convertKind(id, v) {
     if (v === 'timed') { x.start = m.start ?? defaultStart(x.due); x.end = m.end ?? x.start + 30; x.size = sizeFromDur(x.end - x.start); }
     else x.size = 'm';
     state.moves = state.moves.filter(z => z.id !== id); state.tasks.push(x);
-    sheet = { type: 'task', id }; save(); render(); renderTaskSheet(); toast(v === 'timed' ? '時間つきタスクにしたよ' : 'タスクにしたよ'); return;
+    sheet = { type: 'task', id, snap: sheet?.snap }; save(); render(); renderTaskSheet(); toast(v === 'timed' ? '時間つきタスクにしたよ' : 'タスクにしたよ'); return;
   }
   if (t && (v === 'plan' || v === 'move')) {
     if (t.steps.length && !confirm('ステップは消えるけど、いい？')) return;
@@ -1804,7 +1845,7 @@ function convertKind(id, v) {
     if (t.start != null) Object.assign(x, { start: t.start, end: t.end });
     else if (v === 'move') { x.start = defaultStart(x.due); x.end = x.start + 30; }
     state.tasks = state.tasks.filter(z => z.id !== id); state.moves.push(x);
-    sheet = { type: 'move', id, edit: true }; save(); render(); renderMoveSheet(); toast(v === 'plan' ? '予定にしたよ' : '移動にしたよ'); return;
+    sheet = { type: 'move', id, edit: true, snap: sheet?.snap }; save(); render(); renderMoveSheet(); toast(v === 'plan' ? '予定にしたよ' : '移動にしたよ'); return;
   }
   if (m && v === 'move' && m.type === 'plan') {
     m.note = m.title + (m.note ? '\n' + m.note : ''); delete m.type; delete m.title;
@@ -1824,7 +1865,7 @@ function renderMoveView(x) {
   const when = `${fmtDate(x.due)} ${x.start == null ? '終日' : `${hm(x.start)}–${hm(x.end)}（${durLabel(x.end - x.start)}）`}`;
   openSheet(`<div class="pv">
     <div class="pv-kind">${isPlan ? '📅 予定' : '🚃 移動'}</div>
-    <h3 class="pv-title">${esc(isPlan ? x.title : moveLabel(x))}</h3>
+    ${isPlan ? `<div class="titlerow"><button class="check ${x.done ? 'on' : ''}" data-action="sheet-check" aria-label="${x.done ? '未完了にもどす' : '済みにする'}">${CHECK_SVG}</button><h3 class="pv-title ${x.done ? 'pdone' : ''}">${esc(x.title)}</h3></div>` : `<h3 class="pv-title">${esc(moveLabel(x))}</h3>`}
     <div class="pv-when">${when}</div>
     ${x.note ? `<div class="pv-note">${linkify(x.note)}</div>` : '<p class="help">メモはまだないよ</p>'}
     <div class="sheet-foot">
@@ -1838,7 +1879,7 @@ function renderMoveSheet() {
   if (!sheet.edit) return renderMoveView(x);
   const isPlan = x.type === 'plan';
   openSheet(`<h3>${isPlan ? '📅 予定' : '🚃 移動'}</h3>
-    ${isPlan ? `<input type="text" id="editPlanTitle" value="${esc(x.title)}">` : ''}
+    ${isPlan ? `<div class="titlerow"><button class="check ${x.done ? 'on' : ''}" data-action="sheet-check" aria-label="${x.done ? '未完了にもどす' : '済みにする'}">${CHECK_SVG}</button><input type="text" id="editPlanTitle" value="${esc(x.title)}"></div>` : ''}
     ${dateLabel('editDate', x.due)}${seg('when', WHEN_OPTS.slice(0, 3), dueToWhen(x.due))}
     <div class="label">どう登録する？</div><div class="kind4">${seg('kind', ADD_KIND_OPTS, isPlan ? 'plan' : 'move')}</div>
     <div class="label">時間</div>${isPlan ? seg('ptime', PTIME_OPTS, x.start == null ? 'allday' : 'timed') : ''}
@@ -1846,7 +1887,7 @@ function renderMoveSheet() {
     <div class="label">メモ${isPlan ? '' : '<span class="sub">駅・乗り換えなど</span>'}</div>
     <textarea id="editNote" rows="${isPlan ? 2 : 3}" placeholder="${isPlan ? 'なんでもメモ' : '例：渋谷 13:05発 → 新宿'}">${esc(x.note || '')}</textarea>
     <div class="sheet-foot">
-      <button class="btn primary" data-action="move-view">✓ できた</button>
+      <button class="btn primary" data-action="sheet-save">決定</button>
       <button class="btn danger" data-action="move-del">🗑 削除</button>
     </div>`);
 }
@@ -2229,10 +2270,11 @@ const actions = {
   tab: el => { view = el.dataset.view; hideToast(); scrollTo(0, 0); if (view === 'today') tlNeedsScroll = true; render(); },
   add: () => openAdd({ ...(view === 'today' && state.settings.todayMode === 'timeline' ? { date: addDays(tlOffset) } : {}) }),
   'add-save': () => addSave(),
-  'close-sheet': () => closeSheet(),
-  'sheet-done': () => { const id = sheet?.id; closeSheet(); completeTask(id); },
+  'close-sheet': () => tryCloseSheet(),
+  'sheet-save': () => { commitSheet(); closeSheet(); toast('保存したよ'); },
+  // 完了はチェックで（変更も一緒に確定してから完了にする）
+  'sheet-check': () => { const id = sheet?.id; commitSheet(); closeSheet(); const x = find(id); if (x) { x.done ? (undoTask(id), toast('未完了にもどしたよ')) : completeTask(id); return; } const m = findMove(id); if (m) { m.done = !m.done; save(); render(); toast(m.done ? '予定を済みにしたよ' : '予定を未完了にもどしたよ'); } },
   'log-undo': el => { const x = find(el.dataset.id); if (!x || !confirm(`「${x.title}」を未完了にもどす？`)) return; undoTask(x.id); toast('未完了にもどしたよ'); },
-  'sheet-undo': () => { const id = sheet?.id; closeSheet(); undoTask(id); },
   toggle: el => { const x = find(el.dataset.id); x?.done ? undoTask(x.id) : completeTask(el.dataset.id, el); },
   open: el => openTask(el.dataset.id),
   today: el => { const x = find(el.dataset.id); x.due = ymd(); save(); sound('step'); toast('今日のリストに入れたよ'); render(); },
@@ -2275,7 +2317,7 @@ const actions = {
   'step-toggle': el => { toggleStep(sheet.id, el.dataset.sid, el); setTimeout(() => sheet?.type === 'task' && renderTaskSheet(), 450); },
   'step-del': el => { const x = find(sheet.id); x.steps = x.steps.filter(s => s.id !== el.dataset.sid); autoSize(x); save(); renderTaskSheet(); },
   'move-open': el => openMove(el.dataset.id),
-  'move-edit': () => { sheet.edit = true; renderMoveSheet(); },
+  'move-edit': () => { sheet.edit = true; sheet.snap = snapOf(sheet.id); renderMoveSheet(); },
   'move-view': () => { sheet.edit = false; renderMoveSheet(); },
   'move-del': () => { if (!confirm(findMove(sheet.id)?.type === 'plan' ? 'この予定を削除する？' : 'この移動を削除する？')) return; state.moves = state.moves.filter(m => m.id !== sheet.id); save(); closeSheet(); },
   'step-add': () => stepAdd(),
