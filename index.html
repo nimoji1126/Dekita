@@ -507,7 +507,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.7.1';
+const APP_VERSION = '1.8';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -1503,7 +1503,6 @@ function openSheet(html) {
 function closeSheet() { if (!sheet && !$('#sheet').classList.contains('open')) return; $('#sheet').classList.remove('open'); sheet = null; render(); }
 const seg = (group, opts, cur) => `<div class="seg">${opts.map(([v, l]) => `<button type="button" data-action="seg" data-group="${group}" data-v="${v}" class="${v === cur ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 
-const KIND_OPTS = [['task', '✅ タスクのみ'], ['timed', '🕒 時間を決める']];
 const ADD_KIND_OPTS = [['task', '✅ タスク'], ['timed', '🕒 時間つき'], ['plan', '📅 予定'], ['move', '🚃 移動']];
 const PTIME_OPTS = [['allday', '終日'], ['timed', '時間を決める']];
 // 「いつ？」の見出しの右はしに日付をコンパクトに置く（画面に収めるため）
@@ -1731,7 +1730,7 @@ function renderTaskSheet() {
   openSheet(`
     <input type="text" id="editTitle" value="${esc(x.title)}">
     ${dateLabel('editDate', x.due)}${seg('when', WHEN_OPTS, dueToWhen(x.due))}
-    <div class="label">どう登録する？</div>${seg('kind', KIND_OPTS, x.start != null ? 'timed' : 'task')}
+    <div class="label">どう登録する？</div><div class="kind4">${seg('kind', ADD_KIND_OPTS, x.start != null ? 'timed' : 'task')}</div>
     ${x.start != null ? `<div style="margin-top:8px">${timeRow('eStart', 'eEnd', x.start, x.end)}</div>${ADJ_BTNS}` : ''}
     <div class="label">ステップ ${x.steps.length ? `${sd}/${x.steps.length}` : ''}<span class="sub">小さく分けるほど始めやすい・1個ごとに+${STEP_XP}XP</span></div>
     ${x.steps.map(s => `<div class="step ${s.done ? 'done' : ''}">
@@ -1756,6 +1755,39 @@ const findMove = id => state.moves.find(m => m.id === id);
 const findAny = id => find(id) || findMove(id);
 const moveLabel = m => m.type === 'plan' ? m.title : (m.note || '').split('\n')[0].trim() || '移動';
 const moveIcon = m => m.type === 'plan' ? '' : '🚃 ';
+// 登録したあとでも「タスク／時間つき／予定／移動」を切りかえられるようにする（同じIDのまま入れ物を移す）
+function convertKind(id, v) {
+  const t = find(id), m = t ? null : findMove(id);
+  if (!t && !m) return;
+  const now = Date.now();
+  if (m && (v === 'task' || v === 'timed')) {
+    const title = m.type === 'plan' ? m.title : moveLabel(m);
+    const note = m.type === 'plan' ? (m.note || '') : (m.note || '').split('\n').slice(1).join('\n').trim();
+    const x = { id, title, steps: [], note, done: false, createdAt: m.createdAt || now, due: m.due || ymd() };
+    if (v === 'timed') { x.start = m.start ?? defaultStart(x.due); x.end = m.end ?? x.start + 30; x.size = sizeFromDur(x.end - x.start); }
+    else x.size = 'm';
+    state.moves = state.moves.filter(z => z.id !== id); state.tasks.push(x);
+    sheet = { type: 'task', id }; save(); render(); renderTaskSheet(); toast(v === 'timed' ? '時間つきタスクにしたよ' : 'タスクにしたよ'); return;
+  }
+  if (t && (v === 'plan' || v === 'move')) {
+    if (t.steps.length && !confirm('ステップは消えるけど、いい？')) return;
+    const x = { id, due: t.due || ymd(), createdAt: t.createdAt || now };
+    if (v === 'plan') Object.assign(x, { type: 'plan', title: t.title, note: t.note || '' });
+    else x.note = t.title + (t.note ? '\n' + t.note : '');
+    if (t.start != null) Object.assign(x, { start: t.start, end: t.end });
+    else if (v === 'move') { x.start = defaultStart(x.due); x.end = x.start + 30; }
+    state.tasks = state.tasks.filter(z => z.id !== id); state.moves.push(x);
+    sheet = { type: 'move', id, edit: true }; save(); render(); renderMoveSheet(); toast(v === 'plan' ? '予定にしたよ' : '移動にしたよ'); return;
+  }
+  if (m && v === 'move' && m.type === 'plan') {
+    m.note = m.title + (m.note ? '\n' + m.note : ''); delete m.type; delete m.title;
+    if (m.start == null) { m.start = defaultStart(m.due); m.end = m.start + 30; }
+  } else if (m && v === 'plan' && m.type !== 'plan') {
+    const lines = (m.note || '').split('\n');
+    Object.assign(m, { type: 'plan', title: moveLabel(m), note: lines.slice(1).join('\n').trim() });
+  } else return;
+  save(); render(); renderMoveSheet();
+}
 // タップしたらまず「見る画面」（メモを全部読める）。✏️ で編集画面へ
 function openMove(id) { if (!findMove(id)) return; sheet = { type: 'move', id, edit: false }; renderMoveSheet(); }
 // メモの中のURLはタップで開けるように
@@ -1781,6 +1813,7 @@ function renderMoveSheet() {
   openSheet(`<h3>${isPlan ? '📅 予定' : '🚃 移動'}</h3>
     ${isPlan ? `<input type="text" id="editPlanTitle" value="${esc(x.title)}">` : ''}
     ${dateLabel('editDate', x.due)}${seg('when', WHEN_OPTS.slice(0, 3), dueToWhen(x.due))}
+    <div class="label">どう登録する？</div><div class="kind4">${seg('kind', ADD_KIND_OPTS, isPlan ? 'plan' : 'move')}</div>
     <div class="label">時間</div>${isPlan ? seg('ptime', PTIME_OPTS, x.start == null ? 'allday' : 'timed') : ''}
     ${x.start != null ? `<div style="margin-top:8px">${timeRow('eStart', 'eEnd', x.start, x.end)}</div>${ADJ_BTNS}` : ''}
     <div class="label">メモ${isPlan ? '' : '<span class="sub">駅・乗り換えなど</span>'}</div>
@@ -2024,12 +2057,17 @@ async function fetchInbox() {
   for (const it of j.items || []) {
     if (!it.id || seen.has(it.id)) continue;
     seen.add(it.id);
+    if (it.kind === 'task') { // タスクとして届いたもの（時間があれば時間つきタスク）
+      const x = { id: it.id, title: it.title, steps: [], note: it.note || '', done: false, createdAt: Date.now(), due: it.due || null, size: 'm' };
+      if (it.start != null) Object.assign(x, { start: it.start, end: it.end, size: sizeFromDur(it.end - it.start) });
+      state.tasks.push(x); n++; continue;
+    }
     const pl = { id: it.id, type: 'plan', title: it.title, due: it.due, note: it.note || '', createdAt: Date.now() };
     if (it.start != null) Object.assign(pl, { start: it.start, end: it.end });
     state.moves.push(pl); n++;
   }
   state.inboxSeen = [...seen];
-  if (n) { save(); toast(`📅 予定を${n}件 取り込んだよ`); }
+  if (n) { save(); toast(`📅 予定・タスクを${n}件 取り込んだよ`); }
 }
 async function fetchBatch() {
   let enc;
@@ -2186,6 +2224,7 @@ const actions = {
     if (sheet?.type === 'task') {
       const x = find(sheet.id);
       if (group === 'when') { x.due = whenToDue(v); if (!x.due) { delete x.start; delete x.end; } }
+      if (group === 'kind' && (v === 'plan' || v === 'move')) return convertKind(x.id, v);
       if (group === 'kind') {
         if (v === 'timed' && x.start == null) { if (!x.due) x.due = ymd(); x.start = defaultStart(x.due); x.end = x.start + 30; x.size = sizeFromDur(30); }
         if (v === 'task') { delete x.start; delete x.end; autoSize(x); }
@@ -2194,6 +2233,7 @@ const actions = {
     }
     if (sheet?.type === 'move') {
       const x = findMove(sheet.id);
+      if (group === 'kind') return convertKind(x.id, v);
       if (group === 'when') x.due = whenToDue(v) || ymd();
       if (group === 'ptime') {
         if (v === 'allday') { delete x.start; delete x.end; }
