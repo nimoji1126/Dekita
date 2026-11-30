@@ -440,6 +440,11 @@ body.fit .next{padding:6px 10px;font-size:12px;margin-bottom:6px;flex:none}
 .chiprow::-webkit-scrollbar{display:none}
 .chiprow .uchip{flex:none;white-space:nowrap;padding:5px 9px;font-size:12px}
 .chiprow .tkchip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px 3px 4px}
+.lundo{flex:none;border:0;background:var(--soft);color:var(--sub);border-radius:10px;padding:4px 8px;font-weight:800;font-size:12px;margin-left:6px}
+.chiprow .tkchip.done{border-style:solid;border-color:var(--mint);background:var(--done-soft)}
+.tkchip.done .check{background:var(--mint);border-color:var(--mint)}
+.tkchip.done .check svg{stroke-dashoffset:0}
+.chiprow .tkchip.done>span{text-decoration:line-through}
 .chiprow .lbl{flex:none;font-size:11px;font-weight:800;color:var(--sub);align-self:center}
 .tlbox{overflow-y:auto;background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);position:relative;overscroll-behavior:contain}
 .tlbox .tl{box-shadow:none;margin:0;border-radius:0}
@@ -513,7 +518,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.9';
+const APP_VERSION = '1.9.1';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -826,6 +831,7 @@ function renderTimeline() {
   const t = ymd(), date = addDays(tlOffset), isToday = date === t;
   const now = Date.now(), startMin = tlStartMin(), sh = startMin / 60;
   const untimed = state.tasks.filter(x => !x.done && x.due && (isToday ? x.due <= t : x.due === date) && (x.start == null || x.due < date)).sort(sortTasks);
+  const doneUntimed = state.tasks.filter(x => x.done && x.doneDay === date && (x.start == null || x.due !== date)); // その日に完了したもの（チェックを外せるように残す）
   const allDay = state.events.items.filter(e => e.allDay && overlapsDay(e, date));
   const { items, hiddenBefore } = dayItems(date, startMin);
 
@@ -859,6 +865,7 @@ function renderTimeline() {
     ...state.moves.filter(m => m.due === date && m.start == null).map(m => `<button class="uchip plan" data-action="move-open" data-id="${m.id}">📅 ${esc(moveLabel(m))}</button>`),
     ...(untimed.length ? [`<span class="lbl">✅ タスクのみ</span>`] : []),
     ...untimed.map(x => `<span class="uchip tkchip ${x.due < date ? 'carried' : ''}"><button class="check sm" data-action="toggle" data-id="${x.id}" aria-label="完了">${CHECK_SVG}</button><span data-action="open" data-id="${x.id}">${SIZES[x.size].icon} ${esc(x.title)}</span></span>`),
+    ...doneUntimed.map(x => `<span class="uchip tkchip done"><button class="check sm" data-action="toggle" data-id="${x.id}" aria-label="未完了にもどす">${CHECK_SVG}</button><span data-action="open" data-id="${x.id}">${esc(x.title)}</span></span>`),
   ];
   return `
     <div class="daynav">
@@ -1271,7 +1278,7 @@ function renderLog() {
     ${keys.length ? keys.map(d => `
       <h2>${d === t ? '今日' : fmtDate(d)} <span class="count">${byDay[d].filter(l => l.type !== 'focus').length}</span></h2>
       <div class="card">${byDay[d].slice().reverse().map(l => `
-        <div class="logi"><span>${ICON[l.type] || '✅'}</span><span class="lt">${esc(l.title)}</span><span class="lxp">+${l.xp}XP</span></div>`).join('')}
+        <div class="logi"><span>${ICON[l.type] || '✅'}</span><span class="lt">${esc(l.title)}</span><span class="lxp">+${l.xp}XP</span>${l.type === 'task' && find(l.taskId)?.done ? `<button class="lundo" data-action="log-undo" data-id="${l.taskId}">↩ もどす</button>` : ''}</div>`).join('')}
       </div>`).join('') : `<div class="card" style="margin-top:14px">まだ記録はないよ。最初の「できた」を作りにいこう！</div>`}`;
 }
 
@@ -1501,7 +1508,7 @@ function toast(text, action) {
   toastAction = action?.fn || null;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.classList.remove('show'); toastAction = null; }, action ? 5000 : 2200);
+  toastTimer = setTimeout(() => { el.classList.remove('show'); toastAction = null; }, action ? 9000 : 2200);
 }
 function hideToast() { $('#toast').classList.remove('show'); toastAction = null; }
 const modalQ = [];
@@ -2230,6 +2237,7 @@ const actions = {
   'add-save': () => addSave(),
   'close-sheet': () => closeSheet(),
   'sheet-done': () => { const id = sheet?.id; closeSheet(); completeTask(id); },
+  'log-undo': el => { const x = find(el.dataset.id); if (!x || !confirm(`「${x.title}」を未完了にもどす？`)) return; undoTask(x.id); toast('未完了にもどしたよ'); },
   'sheet-undo': () => { const id = sheet?.id; closeSheet(); undoTask(id); },
   toggle: el => { const x = find(el.dataset.id); x?.done ? undoTask(x.id) : completeTask(el.dataset.id, el); },
   open: el => openTask(el.dataset.id),
