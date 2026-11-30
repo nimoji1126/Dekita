@@ -150,6 +150,20 @@ input[type=date].dmini{width:auto;margin:0;font-size:14px;padding:5px 10px;borde
 .pv-note{margin-top:14px;background:var(--card);border-radius:14px;padding:12px 14px;white-space:pre-wrap;word-break:break-word;line-height:1.7;font-size:16px;max-height:50vh;overflow:auto}
 .pv-note a{color:var(--purple);word-break:break-all}
 .sheet-foot .btn.danger{flex:none;width:auto;padding:14px 12px}
+.span-bar{display:block;cursor:pointer;font-weight:800;color:var(--ink);background:color-mix(in srgb,var(--sky,#7cc4e8) 38%,var(--card));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.span-bar.s0{border-top-left-radius:8px;border-bottom-left-radius:8px}
+.span-bar.s1{border-top-right-radius:8px;border-bottom-right-radius:8px}
+.spanrow{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex:none}
+.spanrow .span-bar{flex:1;padding:7px 12px;font-size:14px;border-radius:0}
+.spanrow .span-bar.s0{border-top-left-radius:12px;border-bottom-left-radius:12px}
+.spanrow .span-bar.s1{border-top-right-radius:12px;border-bottom-right-radius:12px}
+.spanrow:has(.span-bar:not(.s0)) .span-bar{border-left:4px dotted color-mix(in srgb,var(--sky,#7cc4e8) 70%,var(--ink))}
+.spanrow:has(.span-bar:not(.s1)) .span-bar{border-right:4px dotted color-mix(in srgb,var(--sky,#7cc4e8) 70%,var(--ink))}
+.spanrow small{flex:none;font-size:11px;font-weight:800;color:var(--sub)}
+.span-bar.wk{font-size:12px;padding:2px 8px;margin:0 44px 4px -10px;border-radius:0}
+.span-bar.wk.s0{margin-left:0}
+.span-bar.mo{font-size:10px;line-height:15px;padding:0 3px;margin:1px -3px 1px -2px;border-radius:0}
+.span-bar.mo.s0{margin-left:0}.span-bar.mo.s1{margin-right:0}
 .titlerow{display:flex;align-items:center;gap:10px}
 .titlerow input{flex:1;min-width:0;margin:0}
 .titlerow .pv-title{flex:1}
@@ -520,7 +534,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.11';
+const APP_VERSION = '1.12';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -565,6 +579,12 @@ const sizeFromDur = d => d <= 10 ? 's' : d <= 25 ? 'm' : 'l'; // かかる時間
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 const s2d = s => new Date(s + 'T00:00:00');                                   // '2026-11-28' → 日付
 const addD = (s, n) => { const d = s2d(s); d.setDate(d.getDate() + n); return ymd(d); };
+// 何日かにまたがる終日の予定（実家に泊まる など）。due〜until（その日も含む）
+const isSpan = m => m.type === 'plan' && m.start == null && m.until && m.until > m.due;
+const spansOn = d => state.moves.filter(m => isSpan(m) && m.due <= d && d <= m.until).sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : a.id < b.id ? -1 : 1);
+const spanRange = m => `${fmtDate(m.due)}〜${fmtDate(m.until)}`;
+// 帯1本ぶん。始まりの日・終わりの日だけ角を丸くして、続いている感じを出す
+const spanBar = (m, d, cls = '', label = true) => `<span class="span-bar ${cls} ${m.due === d ? 's0' : ''} ${m.until === d ? 's1' : ''} ${m.done ? 'pdone' : ''}" data-action="move-open" data-id="${m.id}">${label ? esc(m.title) : '&nbsp;'}</span>`;
 const mondayOf = s => { const d = s2d(s); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return ymd(d); };
 const diffDays = (a, b) => Math.round((s2d(b) - s2d(a)) / 864e5);
 
@@ -688,7 +708,7 @@ function renderToday() {
   if (mode !== 'list') return `<div class="fitwrap">${modeBar}${renderTimeline()}</div>`;
   const goalCard = `${modeBar}
     <div class="daynav"><span class="help" style="flex:1;margin:0">📋 リストで表示中</span><button data-action="day-style">🕒 タイムラインに戻す</button></div>`;
-  const mvs = state.moves.filter(m => m.due === t).sort((a, b) => (a.start ?? -1) - (b.start ?? -1));
+  const mvs = state.moves.filter(m => m.due === t || (isSpan(m) && m.due <= t && t <= m.until)).sort((a, b) => (a.start ?? -1) - (b.start ?? -1));
   const mvHtml = mvs.length ? `<h2>予定・移動</h2><section class="card">${mvs.map(m => `<div class="ev" data-action="move-open" data-id="${m.id}"><i class="bar" style="background:${m.type === 'plan' ? 'var(--purple)' : 'var(--sub)'}"></i><div class="tm">${m.start == null ? '終日' : `${hm(m.start)}<br><small>${hm(m.end)}</small>`}</div><div class="evt ${m.done ? 'pdone' : ''}">${moveIcon(m)}${esc(moveLabel(m))}</div></div>`).join('')}</section>` : '';
   return `${goalCard}
     ${renderEvents()}
@@ -863,7 +883,7 @@ function renderTimeline() {
   const nowY = (nowMin() - startMin) * PPM;
   const chips = [
     ...allDay.map(e => `<span class="chip" style="flex:none;box-shadow:inset 4px 0 0 ${esc(e.color)}">${esc(e.title)}</span>`),
-    ...state.moves.filter(m => m.due === date && m.start == null).map(m => `<button class="uchip plan ${m.done ? 'pdone' : ''}" data-action="move-open" data-id="${m.id}">📅 ${esc(moveLabel(m))}</button>`),
+    ...state.moves.filter(m => m.due === date && m.start == null && !isSpan(m)).map(m => `<button class="uchip plan ${m.done ? 'pdone' : ''}" data-action="move-open" data-id="${m.id}">📅 ${esc(moveLabel(m))}</button>`),
     ...(untimed.length ? [`<span class="lbl">✅ タスクのみ</span>`] : []),
     ...untimed.map(x => `<span class="uchip tkchip ${x.due < date ? 'carried' : ''}"><button class="check sm" data-action="toggle" data-id="${x.id}" aria-label="完了">${CHECK_SVG}</button><span data-action="open" data-id="${x.id}">${SIZES[x.size].icon} ${esc(x.title)}</span></span>`),
   ];
@@ -878,6 +898,7 @@ function renderTimeline() {
       <button data-action="day-style" aria-label="リスト表示">📋</button>
     </div>
     ${isToday ? calBanner() : ''}
+    ${spansOn(date).map(m => `<div class="spanrow">${spanBar(m, date, 'day')}<small>${spanRange(m)}</small></div>`).join('')}
     ${chips.length ? `<div class="chiprow">${chips.join('')}</div>` : ''}
     <div class="tlbox grow" id="tlScroll">
       ${startMin > 0 || showNight ? `<button class="nightbtn" data-action="night">${nightLabel}</button>` : ''}
@@ -1135,8 +1156,8 @@ function dayData(date) {
   ].sort((a, b) => a.m - b.m);
   const taskOnly = tasks.filter(x => x.start == null || x.due !== date).sort(sortTasks);
   const done = state.log.filter(l => l.day === date && l.type !== 'focus').length;
-  const plansAllDay = state.moves.filter(m => m.due === date && m.start == null);
-  return { allDay: allDay.filter(e => e !== holiday), holiday, timedList, taskOnly, done, plansAllDay };
+  const plansAllDay = state.moves.filter(m => m.due === date && m.start == null && !isSpan(m));
+  return { allDay: allDay.filter(e => e !== holiday), holiday, timedList, taskOnly, done, plansAllDay, spans: spansOn(date) };
 }
 function plItems(dd, date) {
   const t = ymd();
@@ -1144,7 +1165,7 @@ function plItems(dd, date) {
   const mv = m => `<div class="wk-it ci mv ${m.done ? 'pdone' : ''}" data-action="move-open" data-id="${m.id}"><span class="tm">${hm(m.start)}</span><span class="tt">${moveIcon(m)}${esc(moveLabel(m))}</span></div>`;
   const tk = x => `<div class="wk-it ci tk ${x.done ? 'done' : ''}"><button class="cb" data-action="toggle" data-id="${x.id}" aria-label="完了">${CHECK_SVG}</button>
     <span class="tt" data-action="open" data-id="${x.id}">${x.start != null && x.due === date ? `<span class="tm">${hm(x.start)}</span>` : ''}${esc(x.title)}</span>${!x.done && x.due < date && date === t ? '<em>持ち越し</em>' : ''}</div>`;
-  return dd.allDay.map(e => `<span class="wk-ad ci" style="--c:${esc(e.color)}">${esc(e.title)}</span>`).join('')
+  return (dd.spans || []).map(m => spanBar(m, date, 'wk')).join('') + dd.allDay.map(e => `<span class="wk-ad ci" style="--c:${esc(e.color)}">${esc(e.title)}</span>`).join('')
     + dd.plansAllDay.map(m => `<span class="wk-ad ci plan ${m.done ? 'pdone' : ''}" style="--c:var(--purple)" data-action="move-open" data-id="${m.id}">${esc(m.title)}</span>`).join('')
     + dd.timedList.map(i => i.k === 'ev' ? ev(i.e) : i.k === 'mv' ? mv(i.x) : tk(i.x)).join('')
     + dd.taskOnly.map(tk).join('');
@@ -1189,6 +1210,7 @@ function renderMonth() {
     const dt = new Date(startD); dt.setDate(startD.getDate() + i);
     const d = ymd(dt), dd = dayData(d), wd = dt.getDay();
     const lines = [
+      ...dd.spans.map(sp => spanBar(sp, d, 'mo', sp.due === d || wd === 0)),
       ...dd.allDay.map(e => `<span class="mo-e ci" style="--c:${esc(e.color)}">${esc(e.title)}</span>`),
       ...dd.plansAllDay.map(m => `<span class="mo-e ci" style="--c:var(--purple)">${esc(m.title)}</span>`),
       ...dd.timedList.map(it => it.k === 'ev' ? `<span class="mo-e ci" style="--c:${esc(it.e.color)}">${esc(it.e.title)}</span>` : it.k === 'mv' ? (it.x.type === 'plan' ? `<span class="mo-e ci" style="--c:var(--purple)">${hm(it.x.start)} ${esc(it.x.title)}</span>` : `<span class="mo-t ci mv">${hm(it.x.start)} 🚃</span>`) : `<span class="mo-t ci ${it.x.done ? 'done' : ''}">${hm(it.x.start)} ${esc(it.x.title)}</span>`),
@@ -1862,7 +1884,7 @@ function openMove(id) { if (!findMove(id)) return; sheet = { type: 'move', id, e
 const linkify = t => esc(t).replace(/https?:\/\/[^\s<>"']+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
 function renderMoveView(x) {
   const isPlan = x.type === 'plan';
-  const when = `${fmtDate(x.due)} ${x.start == null ? '終日' : `${hm(x.start)}–${hm(x.end)}（${durLabel(x.end - x.start)}）`}`;
+  const when = isSpan(x) ? `${spanRange(x)}（${diffDays(x.due, x.until) + 1}日間）` : `${fmtDate(x.due)} ${x.start == null ? '終日' : `${hm(x.start)}–${hm(x.end)}（${durLabel(x.end - x.start)}）`}`;
   openSheet(`<div class="pv">
     <div class="pv-kind">${isPlan ? '📅 予定' : '🚃 移動'}</div>
     ${isPlan ? `<div class="titlerow"><button class="check ${x.done ? 'on' : ''}" data-action="sheet-check" aria-label="${x.done ? '未完了にもどす' : '済みにする'}">${CHECK_SVG}</button><h3 class="pv-title ${x.done ? 'pdone' : ''}">${esc(x.title)}</h3></div>` : `<h3 class="pv-title">${esc(moveLabel(x))}</h3>`}
@@ -1884,6 +1906,7 @@ function renderMoveSheet() {
     <div class="label">どう登録する？</div><div class="kind4">${seg('kind', ADD_KIND_OPTS, isPlan ? 'plan' : 'move')}</div>
     <div class="label">時間</div>${isPlan ? seg('ptime', PTIME_OPTS, x.start == null ? 'allday' : 'timed') : ''}
     ${x.start != null ? `<div style="margin-top:8px">${timeRow('eStart', 'eEnd', x.start, x.end)}</div>${ADJ_BTNS}` : ''}
+    ${isPlan && x.start == null ? `<div class="label lrow">何日まで？<input type="date" id="untilDate" class="dmini" value="${x.until || x.due}" min="${x.due}"></div>` : ''}
     <div class="label">メモ${isPlan ? '' : '<span class="sub">駅・乗り換えなど</span>'}</div>
     <textarea id="editNote" rows="${isPlan ? 2 : 3}" placeholder="${isPlan ? 'なんでもメモ' : '例：渋谷 13:05発 → 新宿'}">${esc(x.note || '')}</textarea>
     <div class="sheet-foot">
@@ -2150,6 +2173,7 @@ async function fetchInbox() {
     }
     const pl = { id: it.id, type: 'plan', title: it.title, due: it.due, note: it.note || '', createdAt: Date.now() };
     if (it.start != null) Object.assign(pl, { start: it.start, end: it.end });
+    else if (it.until) pl.until = it.until;
     state.moves.push(pl); n++;
   }
   state.inboxSeen = [...seen];
@@ -2437,7 +2461,8 @@ document.addEventListener('change', e => {
     if (sheet.type === 'task') x.size = sizeFromDur(x.end - x.start);
     if (!isAdd) { save(); render(); }
   }
-  if (t.id === 'editDate' && sheet?.type === 'move') { const x = findMove(sheet.id); x.due = t.value || x.due; save(); renderMoveSheet(); render(); }
+  if (t.id === 'editDate' && sheet?.type === 'move') { const x = findMove(sheet.id); const len = isSpan(x) ? diffDays(x.due, x.until) : 0; x.due = t.value || x.due; if (len) x.until = addD(x.due, len); save(); renderMoveSheet(); render(); }
+  if (t.id === 'untilDate' && sheet?.type === 'move') { const x = findMove(sheet.id); if (t.value && t.value > x.due) x.until = t.value; else delete x.until; save(); renderMoveSheet(); render(); }
   if (t.id === 'addDate' && sheet?.type === 'add') { sheet.title = $('#newTitle').value; sheet.date = t.value || null; if (!sheet.date) { if (sheet.kind === 'move' || sheet.kind === 'plan') sheet.date = ymd(); else sheet.kind = 'task'; } renderAddSheet(); }
   if (t.id === 'editDate' && sheet?.type === 'task') { const x = find(sheet.id); x.due = t.value || null; if (!x.due) { delete x.start; delete x.end; } save(); renderTaskSheet(); render(); }
   if (t.id === 'syncKey') { state.settings.syncKey = t.value.trim(); save(); if (state.settings.syncKey) refreshEvents(); else { calError = ''; render(); } }
