@@ -534,7 +534,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.12';
+const APP_VERSION = '1.13';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -1593,7 +1593,7 @@ function closeSheet() { if (!sheet && !$('#sheet').classList.contains('open')) r
 const seg = (group, opts, cur) => `<div class="seg">${opts.map(([v, l]) => `<button type="button" data-action="seg" data-group="${group}" data-v="${v}" class="${v === cur ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 
 const ADD_KIND_OPTS = [['task', '✅ タスク'], ['timed', '🕒 時間つき'], ['plan', '📅 予定'], ['move', '🚃 移動']];
-const PTIME_OPTS = [['allday', '終日'], ['timed', '時間を決める']];
+const PTIME_OPTS = [['allday', '終日'], ['timed', '時間を決める'], ['span', '何日か続く']];
 // 「いつ？」の見出しの右はしに日付をコンパクトに置く（画面に収めるため）
 const dateLabel = (id, val) => `<div class="label lrow">いつ？<input type="date" id="${id}" class="dmini" value="${val || ''}"></div>`;
 const MIC_SVG = '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -1629,7 +1629,8 @@ function renderAddSheet() {
     ${s.parsed ? `<div class="parsed">✨ ${esc(s.parsed)} で読み取ったよ。違ったら下で直してね</div>` : `<button class="link small" data-action="parse-text">✨ 書いた文から日時を読み取る</button>`}
     <div class="label">どう登録する？</div><div class="kind4">${seg('kind', ADD_KIND_OPTS, s.kind)}</div>
     ${dateLabel('addDate', s.date)}${seg('when', isMove || isPlan ? WHEN_OPTS.slice(0, 3) : WHEN_OPTS, dueToWhen(s.date))}
-    ${isPlan ? `<div class="label">時間</div>${seg('ptime', PTIME_OPTS, s.allDay ? 'allday' : 'timed')}` : ''}
+    ${isPlan ? `<div class="label">時間</div>${seg('ptime', PTIME_OPTS, s.span ? 'span' : s.allDay ? 'allday' : 'timed')}` : ''}
+    ${isPlan && s.span ? `<div class="label lrow">何日まで？<input type="date" id="addUntil" class="dmini" value="${s.until || ''}" min="${addD(s.date || ymd(), 1)}"></div>` : ''}
     ${showTime ? `<div class="label">${isPlan ? '' : '時間'}<span class="sub">5分きざみ</span></div>${timeRow('tStart', 'tEnd', s.start, s.end)}${ADJ_BTNS}` : ''}
     <button class="btn primary" data-action="add-save" style="margin-top:16px">追加する</button>
     <label class="keep"><input type="checkbox" id="keepOpen" ${state.settings.keepOpen ? 'checked' : ''}> 続けてどんどん追加する</label>`);
@@ -1787,6 +1788,7 @@ function addSave() {
     if (!title) { inp.focus(); return; }
     const pl = { id: uid(), type: 'plan', title, due: sheet.date || ymd(), note: '', createdAt: Date.now() };
     if (!sheet.allDay) Object.assign(pl, { start: sheet.start, end: sheet.end });
+    else if (sheet.span && sheet.until > pl.due) pl.until = sheet.until;
     state.moves.push(pl);
   } else {
     if (!title) { inp.focus(); return; }
@@ -1904,9 +1906,9 @@ function renderMoveSheet() {
     ${isPlan ? `<div class="titlerow"><button class="check ${x.done ? 'on' : ''}" data-action="sheet-check" aria-label="${x.done ? '未完了にもどす' : '済みにする'}">${CHECK_SVG}</button><input type="text" id="editPlanTitle" value="${esc(x.title)}"></div>` : ''}
     ${dateLabel('editDate', x.due)}${seg('when', WHEN_OPTS.slice(0, 3), dueToWhen(x.due))}
     <div class="label">どう登録する？</div><div class="kind4">${seg('kind', ADD_KIND_OPTS, isPlan ? 'plan' : 'move')}</div>
-    <div class="label">時間</div>${isPlan ? seg('ptime', PTIME_OPTS, x.start == null ? 'allday' : 'timed') : ''}
+    <div class="label">時間</div>${isPlan ? seg('ptime', PTIME_OPTS, isSpan(x) ? 'span' : x.start == null ? 'allday' : 'timed') : ''}
     ${x.start != null ? `<div style="margin-top:8px">${timeRow('eStart', 'eEnd', x.start, x.end)}</div>${ADJ_BTNS}` : ''}
-    ${isPlan && x.start == null ? `<div class="label lrow">何日まで？<input type="date" id="untilDate" class="dmini" value="${x.until || x.due}" min="${x.due}"></div>` : ''}
+    ${isSpan(x) ? `<div class="label lrow">何日まで？<input type="date" id="untilDate" class="dmini" value="${x.until || x.due}" min="${x.due}"></div>` : ''}
     <div class="label">メモ${isPlan ? '' : '<span class="sub">駅・乗り換えなど</span>'}</div>
     <textarea id="editNote" rows="${isPlan ? 2 : 3}" placeholder="${isPlan ? 'なんでもメモ' : '例：渋谷 13:05発 → 新宿'}">${esc(x.note || '')}</textarea>
     <div class="sheet-foot">
@@ -2331,7 +2333,7 @@ const actions = {
       sheet.title = $('#newTitle')?.value ?? sheet.title;
       if (group === 'size') { sheet.size = v; return; }
       if (group === 'kind') { sheet.kind = v; if (v !== 'task' && !sheet.date) sheet.date = ymd(); }
-      if (group === 'ptime') sheet.allDay = v === 'allday';
+      if (group === 'ptime') { sheet.allDay = v !== 'timed'; sheet.span = v === 'span'; if (sheet.span && !(sheet.until > (sheet.date || ymd()))) sheet.until = addD(sheet.date || ymd(), 1); }
       if (group === 'when') { sheet.date = whenToDue(v); if (!sheet.date) { if (sheet.kind === 'move' || sheet.kind === 'plan') sheet.date = ymd(); else sheet.kind = 'task'; } }
       renderAddSheet();
     }
@@ -2350,8 +2352,9 @@ const actions = {
       if (group === 'kind') return convertKind(x.id, v);
       if (group === 'when') x.due = whenToDue(v) || ymd();
       if (group === 'ptime') {
-        if (v === 'allday') { delete x.start; delete x.end; }
-        else if (x.start == null) { x.start = 19 * 60; x.end = x.start + 120; }
+        if (v === 'allday') { delete x.start; delete x.end; delete x.until; }
+        else if (v === 'span') { delete x.start; delete x.end; if (!(x.until > x.due)) x.until = addD(x.due, 1); }
+        else { delete x.until; if (x.start == null) { x.start = 19 * 60; x.end = x.start + 120; } }
       }
       save(); render(); renderMoveSheet();
     }
@@ -2462,8 +2465,9 @@ document.addEventListener('change', e => {
     if (!isAdd) { save(); render(); }
   }
   if (t.id === 'editDate' && sheet?.type === 'move') { const x = findMove(sheet.id); const len = isSpan(x) ? diffDays(x.due, x.until) : 0; x.due = t.value || x.due; if (len) x.until = addD(x.due, len); save(); renderMoveSheet(); render(); }
-  if (t.id === 'untilDate' && sheet?.type === 'move') { const x = findMove(sheet.id); if (t.value && t.value > x.due) x.until = t.value; else delete x.until; save(); renderMoveSheet(); render(); }
-  if (t.id === 'addDate' && sheet?.type === 'add') { sheet.title = $('#newTitle').value; sheet.date = t.value || null; if (!sheet.date) { if (sheet.kind === 'move' || sheet.kind === 'plan') sheet.date = ymd(); else sheet.kind = 'task'; } renderAddSheet(); }
+  if (t.id === 'untilDate' && sheet?.type === 'move') { const x = findMove(sheet.id); x.until = t.value && t.value > x.due ? t.value : addD(x.due, 1); save(); renderMoveSheet(); render(); }
+  if (t.id === 'addUntil' && sheet?.type === 'add') { sheet.title = $('#newTitle').value; sheet.until = t.value; if (!(sheet.until > (sheet.date || ymd()))) sheet.until = addD(sheet.date || ymd(), 1); renderAddSheet(); }
+  if (t.id === 'addDate' && sheet?.type === 'add') { sheet.title = $('#newTitle').value; sheet.date = t.value || null; if (sheet.span && sheet.date && !(sheet.until > sheet.date)) sheet.until = addD(sheet.date, 1); if (!sheet.date) { if (sheet.kind === 'move' || sheet.kind === 'plan') sheet.date = ymd(); else sheet.kind = 'task'; } renderAddSheet(); }
   if (t.id === 'editDate' && sheet?.type === 'task') { const x = find(sheet.id); x.due = t.value || null; if (!x.due) { delete x.start; delete x.end; } save(); renderTaskSheet(); render(); }
   if (t.id === 'syncKey') { state.settings.syncKey = t.value.trim(); save(); if (state.settings.syncKey) refreshEvents(); else { calError = ''; render(); } }
   if (t.id === 'gasUrl') {
