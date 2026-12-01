@@ -183,7 +183,8 @@ input[type=date].dmini{width:auto;margin:0;font-size:14px;padding:5px 10px;borde
 .scheck svg{width:15px;height:15px}
 .step.done .scheck{background:var(--mint);border-color:var(--mint)}
 .step.done .scheck svg{stroke-dashoffset:0}
-.step span{flex:1;font-weight:700;word-break:break-word}
+.step span{flex:1;font-weight:700;word-break:break-word;cursor:text}
+.step input.sedit{flex:1;min-width:0;width:auto;padding:6px 10px;font-size:17px;border-radius:10px}
 .step.done span{color:var(--sub);text-decoration:line-through}
 .sdel{border:0;background:none;color:var(--muted);font-size:20px;padding:0 4px}
 .step-add{display:flex;gap:8px}
@@ -534,7 +535,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.13';
+const APP_VERSION = '1.14';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -1826,7 +1827,7 @@ function renderTaskSheet() {
     <div class="label">ステップ ${x.steps.length ? `${sd}/${x.steps.length}` : ''}<span class="sub">小さく分けるほど始めやすい・1個ごとに+${STEP_XP}XP</span></div>
     ${x.steps.map(s => `<div class="step ${s.done ? 'done' : ''}">
       <button class="scheck" data-action="step-toggle" data-sid="${s.id}">${CHECK_SVG}</button>
-      <span>${esc(s.title)}</span>
+      <span data-action="step-edit" data-sid="${s.id}">${esc(s.title)}</span>
       <button class="sdel" data-action="step-del" data-sid="${s.id}" aria-label="削除">×</button></div>`).join('')}
     <div class="step-add"><input type="text" id="newStep" placeholder="${x.steps.length ? '次のステップ' : '最初の一歩は？（例：ファイルを開くだけ）'}" enterkeyhint="done" autocomplete="off"><button class="addbtn" data-action="step-add">＋</button></div>
     <div class="label">メモ</div><textarea id="editNote" rows="2" placeholder="なんでもメモ">${esc(x.note || '')}</textarea>
@@ -2366,6 +2367,17 @@ const actions = {
   'move-view': () => { sheet.edit = false; renderMoveSheet(); },
   'move-del': () => { if (!confirm(findMove(sheet.id)?.type === 'plan' ? 'この予定を削除する？' : 'この移動を削除する？')) return; state.moves = state.moves.filter(m => m.id !== sheet.id); save(); closeSheet(); },
   'step-add': () => stepAdd(),
+  // ステップの名前は、押したときだけ書き直せる
+  'step-edit': el => {
+    if (el.tagName !== 'SPAN' || sheet?.type !== 'task') return;
+    const s = find(sheet.id)?.steps.find(s => s.id === el.dataset.sid);
+    if (!s) return;
+    const inp = document.createElement('input');
+    Object.assign(inp, { type: 'text', className: 'sedit', value: s.title, enterKeyHint: 'done', autocomplete: 'off' });
+    inp.dataset.stepedit = s.id;
+    el.replaceWith(inp); inp.focus();
+    inp.setSelectionRange(inp.value.length, inp.value.length);
+  },
   'tl-prev': () => { tlOffset--; tlNeedsScroll = true; render(); },
   'tl-next': () => { tlOffset++; tlNeedsScroll = true; render(); },
   'tl-today': () => { tlOffset = 0; tlNeedsScroll = true; render(); },
@@ -2440,6 +2452,19 @@ document.addEventListener('keydown', e => {
   if (e.target.id === 'newTitle') { e.preventDefault(); addSave(); }
   if (e.target.id === 'newStep') { e.preventDefault(); stepAdd(); }
   if (e.target.id === 'editTitle') e.target.blur();
+  if (e.target.dataset.stepedit) { e.preventDefault(); e.target.blur(); }
+});
+// ステップの書き直しが終わったら（ほかを押した・Enter）保存して元の表示にもどす
+document.addEventListener('focusout', e => {
+  const t = e.target;
+  if (!t.dataset?.stepedit) return;
+  const s = sheet?.type === 'task' && find(sheet.id)?.steps.find(s => s.id === t.dataset.stepedit);
+  if (!s) return;
+  const v = t.value.trim();
+  if (v && v !== s.title) { s.title = v; save(); }
+  const span = document.createElement('span');
+  span.dataset.action = 'step-edit'; span.dataset.sid = s.id; span.textContent = s.title;
+  if (t.isConnected) t.replaceWith(span);
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'editNote') autoGrow(e.target);
