@@ -489,6 +489,11 @@ body.fit .next{padding:6px 10px;font-size:12px;margin-bottom:6px;flex:none}
 .mo-paper{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
 .mo-paper .mo-cell{min-height:0}
 .mo-paper .mo-cell .more{right:2px;bottom:1px;font-size:9px;padding:0 3px;line-height:12px}
+/* 月のマス：上＝午前、下＝午後（線ではなく、午後側にうすく色をつけて分ける） */
+.mo-n{display:flex;align-items:center;gap:2px;min-width:0;flex:none}
+.mo-n .hol{min-width:0;white-space:normal;line-height:1.1;max-height:2.2em;word-break:break-all}
+.mo-am,.mo-pm{display:flex;flex-direction:column;gap:1px;flex:1 1 0;min-height:0;overflow:hidden;position:relative}
+.mo-pm{margin:1px -2px -2px;padding:2px 2px 2px;background:color-mix(in srgb,var(--acc-soft) 75%,var(--paper))}
 .memo-sheet .memo{min-height:240px}
 .day-sheet h3{display:flex;align-items:baseline;gap:8px}
 
@@ -535,7 +540,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.14';
+const APP_VERSION = '1.15';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -1210,17 +1215,22 @@ function renderMonth() {
   for (let i = 0; i < weeks * 7; i++) {
     const dt = new Date(startD); dt.setDate(startD.getDate() + i);
     const d = ymd(dt), dd = dayData(d), wd = dt.getDay();
-    const lines = [
+    const timed = it => it.k === 'ev' ? `<span class="mo-e ci" style="--c:${esc(it.e.color)}">${esc(it.e.title)}</span>` : it.k === 'mv' ? (it.x.type === 'plan' ? `<span class="mo-e ci" style="--c:var(--purple)">${hm(it.x.start)} ${esc(it.x.title)}</span>` : `<span class="mo-t ci mv">${hm(it.x.start)} 🚃</span>`) : `<span class="mo-t ci ${it.x.done ? 'done' : ''}">${hm(it.x.start)} ${esc(it.x.title)}</span>`;
+    // 上半分＝午前（終日のもの＋12時より前に始まるもの）、下半分＝午後（12時から＋時間のないタスク）
+    const am = [
       ...dd.spans.map(sp => spanBar(sp, d, 'mo', sp.due === d || wd === 0)),
       ...dd.allDay.map(e => `<span class="mo-e ci" style="--c:${esc(e.color)}">${esc(e.title)}</span>`),
       ...dd.plansAllDay.map(m => `<span class="mo-e ci" style="--c:var(--purple)">${esc(m.title)}</span>`),
-      ...dd.timedList.map(it => it.k === 'ev' ? `<span class="mo-e ci" style="--c:${esc(it.e.color)}">${esc(it.e.title)}</span>` : it.k === 'mv' ? (it.x.type === 'plan' ? `<span class="mo-e ci" style="--c:var(--purple)">${hm(it.x.start)} ${esc(it.x.title)}</span>` : `<span class="mo-t ci mv">${hm(it.x.start)} 🚃</span>`) : `<span class="mo-t ci ${it.x.done ? 'done' : ''}">${hm(it.x.start)} ${esc(it.x.title)}</span>`),
+      ...dd.timedList.filter(it => it.m < 720).map(timed),
+    ];
+    const pm = [
+      ...dd.timedList.filter(it => it.m >= 720).map(timed),
       ...dd.taskOnly.map(x => `<span class="mo-t ci ${x.done ? 'done' : ''}">・${esc(x.title)}</span>`),
     ];
     const cls = [dt.getMonth() !== m - 1 ? 'out' : '', d === t ? 'today' : '', wd === 6 ? 'sat' : '', wd === 0 || dd.holiday ? 'sun' : ''].join(' ');
-    cells += `<button class="mo-cell ${cls}" data-clamp data-action="day-open" data-date="${d}">
-      <span class="n hand">${dt.getDate()}</span>${dd.holiday ? `<span class="hol">${esc(dd.holiday.title)}</span>` : ''}
-      ${lines.join('')}${dd.done >= goal ? '<span class="mo-stamp">★</span>' : ''}</button>`;
+    cells += `<button class="mo-cell ${cls}" data-action="day-open" data-date="${d}">
+      <span class="mo-n"><span class="n hand">${dt.getDate()}</span>${dd.holiday ? `<span class="hol">${esc(dd.holiday.title)}</span>` : ''}</span>
+      <span class="mo-am" data-clamp>${am.join('')}</span><span class="mo-pm" data-clamp>${pm.join('')}</span>${dd.done >= goal ? '<span class="mo-stamp">★</span>' : ''}</button>`;
   }
   const monthDone = state.log.filter(l => l.type !== 'focus' && l.day.startsWith(plMonth)).length;
   return `
