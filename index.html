@@ -301,7 +301,11 @@ input[type=date].dmini{width:auto;margin:0;font-size:14px;padding:5px 10px;borde
 .blk{position:absolute;border-radius:10px;padding:3px 7px;overflow:hidden;font-size:12px;line-height:1.25;z-index:2}
 .blk b{display:block;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .blk small{display:block;font-size:10px;opacity:.75;font-weight:700;white-space:nowrap}
-.blk.short small{display:none}
+.blk.short{display:flex;align-items:center;gap:5px;padding-top:0;padding-bottom:0}
+.blk.short .bt{display:flex;align-items:baseline;gap:5px}
+.blk.short b{flex:0 1 auto;min-width:0}
+.blk.short small{flex:0 100 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.hr.em span{font-size:10px;opacity:.7;top:-7px}
 .blk.evb{background:color-mix(in srgb,var(--c) 18%,white);border-left:4px solid var(--c);pointer-events:none}
 .blk.evb.past{opacity:.45}
 .blk.tk{background:var(--card);border:2px solid var(--coral);display:flex;gap:6px;align-items:flex-start;padding:2px 6px;cursor:pointer;box-shadow:0 2px 8px color-mix(in srgb,var(--coral) 25%,transparent)}
@@ -540,7 +544,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.16';
+const APP_VERSION = '1.17';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -597,7 +601,7 @@ const diffDays = (a, b) => Math.round((s2d(b) - s2d(a)) / 864e5);
 /* ---------- データの読み書き（localStorage = このブラウザの中の保存場所） ---------- */
 const defaultState = () => ({
   tasks: [], moves: [], log: [], xp: 0,
-  settings: { clientId: '', dailyGoal: 5, sound: true, vibe: true, keepOpen: false, todayMode: 'timeline', tlHint: false, theme: 'peach', plannerMode: 'week', tlStart: 6, gasUrl: '', gasHidden: [] },
+  settings: { clientId: '', dailyGoal: 5, sound: true, vibe: true, keepOpen: false, todayMode: 'timeline', tlHint: false, theme: 'peach', plannerMode: 'week', tlStart: 8, gasUrl: '', gasHidden: [] },
   notes: {},
   accounts: [], events: { fetchedAt: null, items: [] },
 });
@@ -613,6 +617,8 @@ function save() {
   catch (e) { toast('保存に失敗…バックアップを書き出してね'); }
 }
 let state = load();
+// v1.17：朝早い時間はふだん隠す（予定がある日だけ自動で出る）ので、開始を8時に
+if (!state.settings.tlAuto) { if ((state.settings.tlStart ?? 6) < 8) state.settings.tlStart = 8; state.settings.tlAuto = true; }
 let view = 'today';
 let sheet = null;          // 今開いているシート
 let drag = null;           // タイムラインで範囲選択中の状態
@@ -799,11 +805,49 @@ function renderEvents() {
 /* =========================================================
    タイムライン（Googleカレンダー風の1日表示）
    ========================================================= */
-const PPM = 1.0;   // 1分あたりの高さ(px)。1時間 = 60px（コンパクト）
+// 予定がある時間帯はふつうの高さ、何もない時間帯はぎゅっと縮めて、朝から夜まで1画面で見やすくする
+const PPM = 0.65;      // 予定がある時間：1分あたりの高さ(px)。1時間 = 39px
+const PPM_EMPTY = 0.35; // 何もない時間：1時間 = 21px
 const SNAP = 5;    // 指でなぞるときは5分刻み（あとで1分単位に直せる）
 const MIN_BLOCK = 20; // 短いブロックでも押しやすい最低の高さ(px)
 let showNight = false; // 深夜帯（設定した開始時刻より前）を広げて見せるか
-const tlStartMin = () => showNight ? 0 : (state.settings.tlStart ?? 6) * 60;
+const tlStartMin = () => showNight ? 0 : (state.settings.tlStart ?? 8) * 60;
+// 表示中の日の「時刻 ⇔ 縦の位置」の対応表（renderTimeline で作る）
+let tlMap = { start: 0, top: [], ppm: [] };
+function buildTlMap(startMin, items) {
+  const busy = new Array(24).fill(false);
+  for (const it of items) for (let h = Math.floor(it.ds / 60); h < 24 && h * 60 < it.e; h++) busy[h] = true;
+  const top = [], ppm = [];
+  let y = 0;
+  for (let h = startMin / 60; h < 24; h++) { top[h] = y; ppm[h] = busy[h] ? PPM : PPM_EMPTY; y += 60 * ppm[h]; }
+  top[24] = y;
+  return { start: startMin, top, ppm, height: y };
+}
+function tlY(min) {
+  const m = Math.max(tlMap.start, Math.min(1440, min));
+  if (m >= 1440) return tlMap.top[24];
+  const h = Math.floor(m / 60);
+  return tlMap.top[h] + (m - h * 60) * tlMap.ppm[h];
+}
+function tlMinAt(y) {
+  if (y <= 0) return tlMap.start;
+  for (let h = tlMap.start / 60; h < 24; h++) {
+    if (y < tlMap.top[h + 1]) return h * 60 + (y - tlMap.top[h]) / tlMap.ppm[h];
+  }
+  return 1440;
+}
+// その日の表示開始：ふだんは設定の時刻から。それより前に予定があれば、その時間から自動で出す
+function dayStartMin(date) {
+  let st = tlStartMin();
+  if (st === 0) return 0;
+  const ds = s2d(date).getTime();
+  const starts = [];
+  for (const e of state.events.items) if (!e.allDay && overlapsDay(e, date)) starts.push(Math.max(0, Math.round((new Date(e.start) - ds) / 60000)));
+  for (const x of state.tasks) if (x.start != null && x.due === date) starts.push(x.start);
+  for (const m of state.moves) if (m.due === date && m.start != null) starts.push(m.start);
+  for (const s of starts) if (s < st) st = Math.floor(s / 60) * 60;
+  return st;
+}
 
 // 「いま：〇〇」「次：〇〇まであと◯分」の帯
 function calBanner() {
@@ -834,22 +878,23 @@ function dayItems(date, startMin) {
   for (const m of state.moves) if (m.due === date && m.start != null) items.push({ kind: 'mv', s: m.start, re: m.end, mv: m });
   const hiddenBefore = items.filter(it => it.re <= startMin).length;
   const shown = items.filter(it => it.re > startMin);
-  shown.forEach(it => { it.ds = Math.max(it.s, startMin); it.e = Math.max(it.re, it.ds + MIN_BLOCK / PPM); });
-  shown.sort((a, b) => a.ds - b.ds || b.e - a.e);
+  // 横に並べるかどうかは本当の終わり時刻（le）で決める。短い予定を押しやすく伸ばした分（e）で隣と重なって細くならないように
+  shown.forEach(it => { it.ds = Math.max(it.s, startMin); it.le = Math.max(it.re, it.ds + 1); it.e = Math.max(it.re, it.ds + MIN_BLOCK / PPM); });
+  shown.sort((a, b) => a.ds - b.ds || b.le - a.le);
   let group = [], groupEnd = -1;
   const flush = () => {
     const cols = [];
     for (const it of group) {
       let c = cols.findIndex(end => end <= it.ds);
       if (c < 0) { c = cols.length; cols.push(0); }
-      cols[c] = it.e; it.col = c;
+      cols[c] = it.le; it.col = c;
     }
     group.forEach(it => { it.ncol = cols.length; });
     group = [];
   };
   for (const it of shown) {
     if (group.length && it.ds >= groupEnd) { flush(); groupEnd = -1; }
-    group.push(it); groupEnd = Math.max(groupEnd, it.e);
+    group.push(it); groupEnd = Math.max(groupEnd, it.le);
   }
   flush();
   return { items: shown, hiddenBefore };
@@ -857,18 +902,20 @@ function dayItems(date, startMin) {
 
 function renderTimeline() {
   const t = ymd(), date = addDays(tlOffset), isToday = date === t;
-  const now = Date.now(), startMin = tlStartMin(), sh = startMin / 60;
+  const now = Date.now(), startMin = dayStartMin(date), sh = startMin / 60;
   const untimed = state.tasks.filter(x => !x.done && x.due && (isToday ? x.due <= t : x.due === date) && (x.start == null || x.due < date)).sort(sortTasks);
   const allDay = state.events.items.filter(e => e.allDay && overlapsDay(e, date));
   const { items, hiddenBefore } = dayItems(date, startMin);
+  tlMap = buildTlMap(startMin, items);
 
   let lines = '';
   for (let h = sh; h < 24; h++) {
-    lines += `<div class="hr ${h === sh ? 'h0' : ''}" style="top:${(h * 60 - startMin) * PPM}px"><span>${h}:00</span></div>`;
-    lines += `<div class="hr half" style="top:${(h * 60 + 30 - startMin) * PPM}px"></div>`;
+    const em = tlMap.ppm[h] === PPM_EMPTY;
+    lines += `<div class="hr ${h === sh ? 'h0' : ''} ${em ? 'em' : ''}" style="top:${tlY(h * 60)}px"><span>${h}:00</span></div>`;
+    if (!em) lines += `<div class="hr half" style="top:${tlY(h * 60 + 30)}px"></div>`;
   }
   const blocks = items.map(it => {
-    const top = (it.ds - startMin) * PPM, h = (it.e - it.ds) * PPM - 2;
+    const top = tlY(it.ds), h = tlY(it.e) - top - 2;
     const pos = `top:${top}px;height:${h}px;left:calc(${it.col / it.ncol * 100}% + 1px);width:calc(${100 / it.ncol}% - 3px)`;
     const short = h < 34 ? 'short' : '';
     if (it.kind === 'ev') {
@@ -885,8 +932,8 @@ function renderTimeline() {
       <button class="check sm" data-action="toggle" data-id="${x.id}" aria-label="完了">${CHECK_SVG}</button>
       <div class="bt"><b>${esc(x.title)}</b><small>${hm(x.start)}–${hm(x.end)}（${durLabel(x.end - x.start)}）</small></div></div>`;
   }).join('');
-  const nightLabel = showNight ? `▲ 0:00〜${state.settings.tlStart ?? 6}:00 をたたむ` : `▼ 0:00〜${sh}:00 を表示${hiddenBefore ? `（予定 ${hiddenBefore}件）` : ''}`;
-  const nowY = (nowMin() - startMin) * PPM;
+  const nightLabel = showNight ? `▲ 0:00〜${state.settings.tlStart ?? 8}:00 をたたむ` : `▼ 0:00〜${sh}:00 を表示${hiddenBefore ? `（予定 ${hiddenBefore}件）` : ''}`;
+  const nowY = nowMin() >= startMin ? tlY(nowMin()) : -1;
   const chips = [
     ...allDay.map(e => `<span class="chip" style="flex:none;box-shadow:inset 4px 0 0 ${esc(e.color)}">${esc(e.title)}</span>`),
     ...state.moves.filter(m => m.due === date && m.start == null && !isSpan(m)).map(m => `<button class="uchip plan ${m.done ? 'pdone' : ''}" data-action="move-open" data-id="${m.id}">📅 ${esc(moveLabel(m))}</button>`),
@@ -908,7 +955,7 @@ function renderTimeline() {
     ${chips.length ? `<div class="chiprow">${chips.join('')}</div>` : ''}
     <div class="tlbox grow" id="tlScroll">
       ${startMin > 0 || showNight ? `<button class="nightbtn" data-action="night">${nightLabel}</button>` : ''}
-      <div class="tl" style="height:${(1440 - startMin) * PPM}px">
+      <div class="tl" style="height:${tlMap.height}px">
         ${lines}
         <div class="tl-area" id="tlArea">
           ${blocks}
@@ -924,7 +971,7 @@ function scrollTimelineIfNeeded() {
   tlNeedsScroll = false;
   const box = $('#tlScroll');
   if (!box) return;
-  box.scrollTop = tlOffset === 0 ? Math.max(0, (nowMin() - 60 - tlStartMin()) * PPM) : 0;
+  box.scrollTop = tlOffset === 0 ? Math.max(0, tlY(nowMin() - 60)) : 0;
 }
 
 /* ---------- 左右スワイプで前の日・次の日（週・月表示なら前後の週・月）へ ---------- */
@@ -961,7 +1008,7 @@ function bindTimeline() {
 const snap = m => Math.round(m / SNAP) * SNAP;
 function yToMin(clientY) {
   const r = $('#tlArea').getBoundingClientRect();
-  return Math.min(1440, Math.max(tlStartMin(), tlStartMin() + (clientY - r.top) / PPM));
+  return tlMinAt(clientY - r.top);
 }
 function onTlTouchStart(e) {
   if (e.touches.length !== 1) return;
@@ -1023,10 +1070,10 @@ function updateSel() {
   s = Math.max(0, s); e = Math.min(1440, e);
   if (!drag.mouse && drag.s != null && (s !== drag.s || e !== drag.e) && state.settings.vibe && navigator.vibrate) navigator.vibrate(4); // 5分ごとにコツッ
   drag.s = s; drag.e = e;
-  const sel = $('#tlSel'), st = tlStartMin();
-  sel.style.top = (s - st) * PPM + 'px';
-  sel.style.height = (e - s) * PPM + 'px';
-  sel.classList.toggle('top', s - st < 40);
+  const sel = $('#tlSel');
+  sel.style.top = tlY(s) + 'px';
+  sel.style.height = (tlY(e) - tlY(s)) + 'px';
+  sel.classList.toggle('top', tlY(s) < 30);
   sel.querySelector('span').textContent = `${hm(s)} – ${hm(e)}（${durLabel(e - s)}）`;
 }
 // 枠の上下の端までなぞったら、自動でスクロールして続きを選べる
@@ -1049,7 +1096,7 @@ function finishDrag() {
 /* ---------- 時間つきタスクを長押し→上下に動かして時間を変える ---------- */
 // 長さはそのまま、5分刻みで開始時刻だけ動く。PCはマウスでそのままドラッグ
 let mv = null;
-const rawMin = clientY => tlStartMin() + (clientY - $('#tlArea').getBoundingClientRect().top) / PPM;
+const rawMin = clientY => tlMinAt(clientY - $('#tlArea').getBoundingClientRect().top);
 function startMove(blk, p, mouse) {
   const x = findAny(blk.dataset.id);
   if (!x || x.start == null) return;
@@ -1094,10 +1141,10 @@ function updateMove() {
   s = Math.max(0, Math.min(1440 - mv.dur, s));
   if (!mv.mouse && s !== mv.s && state.settings.vibe && navigator.vibrate) navigator.vibrate(4);
   mv.s = s;
-  const e = s + mv.dur, sel = $('#tlSel'), st = tlStartMin();
-  sel.style.top = (s - st) * PPM + 'px';
-  sel.style.height = Math.max(MIN_BLOCK, mv.dur * PPM) + 'px';
-  sel.classList.toggle('top', s - st < 40);
+  const e = s + mv.dur, sel = $('#tlSel');
+  sel.style.top = tlY(s) + 'px';
+  sel.style.height = Math.max(MIN_BLOCK, tlY(e) - tlY(s)) + 'px';
+  sel.classList.toggle('top', tlY(s) < 30);
   sel.querySelector('span').textContent = `${hm(s)} – ${hm(e)} に動かす`;
 }
 function moveEdgeScroll() {
@@ -1357,8 +1404,8 @@ function renderSettings() {
       </details>
     </div>
     <h2>🕒 タイムライン</h2>
-    <div class="card"><div class="label" style="margin-top:0">何時から表示する？（それより前は折りたたみ）</div>
-      ${seg('tlStart', [['0', '0時'], ['5', '5時'], ['6', '6時'], ['7', '7時'], ['8', '8時']], String(s.tlStart ?? 6))}</div>
+    <div class="card"><div class="label" style="margin-top:0">何時から表示する？（それより前は折りたたみ。予定がある日だけ自動で出るよ）</div>
+      ${seg('tlStart', [['0', '0時'], ['6', '6時'], ['7', '7時'], ['8', '8時'], ['9', '9時']], String(s.tlStart ?? 8))}</div>
     <h2>🎯 1日の目標</h2>
     <div class="card"><div class="stepper">1日に<button data-action="goal-dec">−</button><b>${s.dailyGoal}</b><button data-action="goal-inc">＋</button>個「できた」</div>
       <p class="help center">ステップ1個もちゃんと1個に数えるよ</p></div>
@@ -2150,6 +2197,16 @@ async function decryptEnc(enc) {
 }
 // 手帳などから Claude が登録した「予定」（inbox.enc）を、1回だけアプリのデータに取り込む
 // 取り込んだあとはアプリの中のものなので、自由に動かしたり消したりできる（消したものが復活しないようIDを覚えておく）
+// 取り込んだ予定を自分で消したら「日付｜名前」も覚えておく → 別のIDで同じ予定が届いても戻さない
+const inboxFp = (due, title) => `${due || ''}|${String(title || '').split('\n')[0].trim()}`;
+function rememberGone(id) {
+  if (!(state.inboxSeen || []).includes(id)) return;
+  const x = find(id) || findMove(id);
+  if (!x) return;
+  const g = state.inboxGone || (state.inboxGone = []);
+  const fp = inboxFp(x.due, x.title ?? x.note);
+  if (!g.includes(fp)) g.push(fp);
+}
 async function fetchInbox() {
   let enc;
   try { const r = await fetch('inbox.enc?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return; enc = await r.json(); }
@@ -2175,6 +2232,7 @@ async function fetchInbox() {
     }
     seen.add(it.id);
     if (it.rev) revs[it.id] = it.rev;
+    if ((state.inboxGone || []).includes(inboxFp(it.due, it.title))) continue; // 前に自分で消した予定は戻さない
     if (it.kind === 'task') { // タスクとして届いたもの（時間があれば時間つきタスク）
       const x = { id: it.id, title: it.title, steps: [], note: it.note || '', done: false, createdAt: Date.now(), due: it.due || null, size: 'm' };
       if (it.start != null) Object.assign(x, { start: it.start, end: it.end, size: sizeFromDur(it.end - it.start) });
@@ -2375,7 +2433,7 @@ const actions = {
   'move-open': el => openMove(el.dataset.id),
   'move-edit': () => { sheet.edit = true; sheet.snap = snapOf(sheet.id); renderMoveSheet(); },
   'move-view': () => { sheet.edit = false; renderMoveSheet(); },
-  'move-del': () => { if (!confirm(findMove(sheet.id)?.type === 'plan' ? 'この予定を削除する？' : 'この移動を削除する？')) return; state.moves = state.moves.filter(m => m.id !== sheet.id); save(); closeSheet(); },
+  'move-del': () => { if (!confirm(findMove(sheet.id)?.type === 'plan' ? 'この予定を削除する？' : 'この移動を削除する？')) return; rememberGone(sheet.id); state.moves = state.moves.filter(m => m.id !== sheet.id); save(); closeSheet(); },
   'step-add': () => stepAdd(),
   // ステップの名前は、押したときだけ書き直せる
   'step-edit': el => {
@@ -2424,7 +2482,7 @@ const actions = {
     try { await navigator.clipboard.writeText(GAS_CODE); toast('コピーしたよ。script.new に貼り付けてね'); }
     catch (e) { sheet = { type: 'code' }; openSheet(`<h3>連携用コード</h3><p class="help">全部選んでコピーしてね</p><textarea style="height:50vh;font-size:12px;font-family:monospace" readonly>${esc(GAS_CODE)}</textarea>`); }
   },
-  'task-del': () => { if (!confirm('このタスクを削除する？')) return; state.tasks = state.tasks.filter(t => t.id !== sheet.id); save(); closeSheet(); },
+  'task-del': () => { if (!confirm('このタスクを削除する？')) return; rememberGone(sheet.id); state.tasks = state.tasks.filter(t => t.id !== sheet.id); save(); closeSheet(); },
   'focus-pick': () => focusPick(),
   'focus-random': () => focusRandom(),
   'focus-open': el => openFocus(el.dataset.id),
