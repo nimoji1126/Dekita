@@ -296,7 +296,6 @@ input[type=date].dmini{width:auto;margin:0;font-size:14px;padding:5px 10px;borde
 .hr{position:absolute;left:0;right:0;border-top:1px solid var(--line);height:0;pointer-events:none}
 .hr.half{border-top:1px dashed var(--line)}
 .hr span{position:absolute;left:6px;top:-8px;font-size:11px;color:var(--sub);font-weight:800;background:var(--card);padding:0 2px}
-.hr.h0 span{top:3px}
 .tl-area{position:absolute;left:48px;right:6px;top:0;bottom:0;cursor:crosshair}
 .blk{position:absolute;border-radius:10px;padding:3px 7px;overflow:hidden;font-size:12px;line-height:1.25;z-index:2}
 .blk b{display:block;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -305,7 +304,6 @@ input[type=date].dmini{width:auto;margin:0;font-size:14px;padding:5px 10px;borde
 .blk.short .bt{display:flex;align-items:baseline;gap:5px}
 .blk.short b{flex:0 1 auto;min-width:0}
 .blk.short small{flex:0 100 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.hr.em span{font-size:10px;opacity:.7;top:-7px}
 .blk.evb{background:color-mix(in srgb,var(--c) 18%,white);border-left:4px solid var(--c);pointer-events:none}
 .blk.evb.past{opacity:.45}
 .blk.tk{background:var(--card);border:2px solid var(--coral);display:flex;gap:6px;align-items:flex-start;padding:2px 6px;cursor:pointer;box-shadow:0 2px 8px color-mix(in srgb,var(--coral) 25%,transparent)}
@@ -468,7 +466,7 @@ body.fit .next{padding:6px 10px;font-size:12px;margin-bottom:6px;flex:none}
 .lundo{flex:none;border:0;background:var(--soft);color:var(--sub);border-radius:10px;padding:4px 8px;font-weight:800;font-size:12px;margin-left:6px}
 .chiprow .lbl{flex:none;font-size:11px;font-weight:800;color:var(--sub);align-self:center}
 .tlbox{overflow-y:auto;background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);position:relative;overscroll-behavior:contain}
-.tlbox .tl{box-shadow:none;margin:0;border-radius:0}
+.tlbox .tl{box-shadow:none;margin:9px 0 0;border-radius:0;overflow:visible}
 .nightbtn{display:block;width:100%;border:0;border-bottom:1px dashed var(--line);background:var(--chip);color:var(--sub);font-size:11px;font-weight:800;padding:5px}
 /* 週・月を画面ぴったりに */
 .pl-bar{display:flex;align-items:center;gap:6px;margin-bottom:6px;flex:none}
@@ -544,7 +542,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.17';
+const APP_VERSION = '1.18';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -666,6 +664,7 @@ function render() {
   v.innerHTML = view === 'today' ? renderToday() : view === 'all' ? renderAll() : view === 'log' ? renderLog() : renderSettings();
   $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
   $('.fab').style.display = view === 'settings' ? 'none' : '';
+  if ($('#tlArea') && fitTimeline()) { render(); return; } // 枠に合わせた高さで描き直す
   if ($('#tlArea')) {
     bindTimeline();
     if (tlNeedsScroll) scrollTimelineIfNeeded();
@@ -805,21 +804,19 @@ function renderEvents() {
 /* =========================================================
    タイムライン（Googleカレンダー風の1日表示）
    ========================================================= */
-// 予定がある時間帯はふつうの高さ、何もない時間帯はぎゅっと縮めて、朝から夜まで1画面で見やすくする
-const PPM = 0.65;      // 予定がある時間：1分あたりの高さ(px)。1時間 = 39px
-const PPM_EMPTY = 0.35; // 何もない時間：1時間 = 21px
+// 1時間の高さはどの時間も同じ。表示する時間（ふだん8時〜24時）が枠にちょうど収まる高さに自動で合わせる
+const PPM_MIN = 0.45, PPM_MAX = 1.0; // 1分あたりの高さ(px)の下限・上限（1時間 = 27〜60px）
+let tlPPM = 0.6; // いまの高さ（fitTimeline で枠に合わせて決まる）
 const SNAP = 5;    // 指でなぞるときは5分刻み（あとで1分単位に直せる）
 const MIN_BLOCK = 20; // 短いブロックでも押しやすい最低の高さ(px)
 let showNight = false; // 深夜帯（設定した開始時刻より前）を広げて見せるか
 const tlStartMin = () => showNight ? 0 : (state.settings.tlStart ?? 8) * 60;
 // 表示中の日の「時刻 ⇔ 縦の位置」の対応表（renderTimeline で作る）
 let tlMap = { start: 0, top: [], ppm: [] };
-function buildTlMap(startMin, items) {
-  const busy = new Array(24).fill(false);
-  for (const it of items) for (let h = Math.floor(it.ds / 60); h < 24 && h * 60 < it.e; h++) busy[h] = true;
+function buildTlMap(startMin) {
   const top = [], ppm = [];
   let y = 0;
-  for (let h = startMin / 60; h < 24; h++) { top[h] = y; ppm[h] = busy[h] ? PPM : PPM_EMPTY; y += 60 * ppm[h]; }
+  for (let h = startMin / 60; h < 24; h++) { top[h] = y; ppm[h] = tlPPM; y += 60 * tlPPM; }
   top[24] = y;
   return { start: startMin, top, ppm, height: y };
 }
@@ -835,6 +832,17 @@ function tlMinAt(y) {
     if (y < tlMap.top[h + 1]) return h * 60 + (y - tlMap.top[h]) / tlMap.ppm[h];
   }
   return 1440;
+}
+// 枠の高さに合わせて1時間の高さを決め直す（変わったときだけ描き直す）
+function fitTimeline() {
+  const box = $('#tlScroll');
+  if (!box) return false;
+  const avail = box.clientHeight - (box.querySelector('.nightbtn')?.offsetHeight || 0) - 9; // 9 = いちばん上の時刻の文字が切れないためのすき間
+  if (avail < 100) return false;
+  const want = Math.floor(Math.min(PPM_MAX, Math.max(PPM_MIN, avail / (1440 - tlMap.start))) * 1000) / 1000;
+  if (Math.abs(want - tlPPM) < 0.002) return false;
+  tlPPM = want;
+  return true;
 }
 // その日の表示開始：ふだんは設定の時刻から。それより前に予定があれば、その時間から自動で出す
 function dayStartMin(date) {
@@ -879,7 +887,7 @@ function dayItems(date, startMin) {
   const hiddenBefore = items.filter(it => it.re <= startMin).length;
   const shown = items.filter(it => it.re > startMin);
   // 横に並べるかどうかは本当の終わり時刻（le）で決める。短い予定を押しやすく伸ばした分（e）で隣と重なって細くならないように
-  shown.forEach(it => { it.ds = Math.max(it.s, startMin); it.le = Math.max(it.re, it.ds + 1); it.e = Math.max(it.re, it.ds + MIN_BLOCK / PPM); });
+  shown.forEach(it => { it.ds = Math.max(it.s, startMin); it.le = Math.max(it.re, it.ds + 1); it.e = Math.max(it.re, it.ds + MIN_BLOCK / tlPPM); });
   shown.sort((a, b) => a.ds - b.ds || b.le - a.le);
   let group = [], groupEnd = -1;
   const flush = () => {
@@ -906,13 +914,12 @@ function renderTimeline() {
   const untimed = state.tasks.filter(x => !x.done && x.due && (isToday ? x.due <= t : x.due === date) && (x.start == null || x.due < date)).sort(sortTasks);
   const allDay = state.events.items.filter(e => e.allDay && overlapsDay(e, date));
   const { items, hiddenBefore } = dayItems(date, startMin);
-  tlMap = buildTlMap(startMin, items);
+  tlMap = buildTlMap(startMin);
 
   let lines = '';
   for (let h = sh; h < 24; h++) {
-    const em = tlMap.ppm[h] === PPM_EMPTY;
-    lines += `<div class="hr ${h === sh ? 'h0' : ''} ${em ? 'em' : ''}" style="top:${tlY(h * 60)}px"><span>${h}:00</span></div>`;
-    if (!em) lines += `<div class="hr half" style="top:${tlY(h * 60 + 30)}px"></div>`;
+    lines += `<div class="hr ${h === sh ? 'h0' : ''}" style="top:${tlY(h * 60)}px"><span>${h}:00</span></div>`;
+    if (tlPPM >= 0.6) lines += `<div class="hr half" style="top:${tlY(h * 60 + 30)}px"></div>`;
   }
   const blocks = items.map(it => {
     const top = tlY(it.ds), h = tlY(it.e) - top - 2;
@@ -2586,7 +2593,7 @@ document.addEventListener('change', e => {
 /* ---------- 起動 ---------- */
 applyTheme();
 resizeCanvas();
-addEventListener('resize', () => { resizeCanvas(); clampLists(); });
+addEventListener('resize', () => { resizeCanvas(); clampLists(); if (fitTimeline()) render(); });
 render();
 // 1分ごとに「次の予定まであと◯分」を更新（入力中は邪魔しない）
 setInterval(() => { if (view === 'today' && !isEditing() && !$('#focus').classList.contains('open')) render(); }, 60000);
