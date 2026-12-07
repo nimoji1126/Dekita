@@ -278,7 +278,7 @@ nav.tabs .badge{position:absolute;margin-left:22px;margin-top:-2px;background:va
    つかむ！ — アニメの役をつかむための目標管理
    データはこのスマホの中（localStorage）にだけ保存されます
    ========================================================= */
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const KEY = 'tsukamu-v1';
 
 /* ---------- 日付まわり（夜型なので朝4時に日付が切りかわる） ---------- */
@@ -493,11 +493,11 @@ function petSVG(opt = {}) {
   const [fur, belly, dk, lt] = FURS[fk];
   const sc = st.sc, mood = opt.mood || 'happy';
   const L = '#4B3A46', O = `stroke="${L}" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"`;
-  const eye = x => `<ellipse cx="${x}" cy="96" rx="6.2" ry="7.6" fill="#33242D"/><circle cx="${x + 2}" cy="93" r="2.3" fill="#fff"/>`;
+  const eye = x => `<ellipse cx="${x}" cy="96" rx="8.6" ry="9.2" fill="#33242D"/><circle cx="${x + 2.6}" cy="92.4" r="3.2" fill="#fff"/><circle cx="${x - 3}" cy="99.5" r="1.4" fill="#fff" opacity=".85"/>`;
   const eyes = mood === 'wink'
-    ? `<path d="M73 97 q7 -6 14 0" ${O} fill="none"/>${eye(120)}`
+    ? `<path d="M71 97 q9 -7 18 0" ${O} fill="none"/>${eye(120)}`
     : mood === 'sleep'
-    ? `<path d="M73 96 q7 5 14 0 M113 96 q7 5 14 0" ${O} fill="none"/>`
+    ? `<path d="M71 96 q9 6 18 0 M111 96 q9 6 18 0" ${O} fill="none"/>`
     : eye(80) + eye(120);
   const acc = s => ACC[w[s]] || '';
   const aura = st.n === 'スター' ? `<circle cx="100" cy="110" r="92" fill="url(#aura)"/><path d="M30 40 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z M170 60 l2.5 6 6 2.5 -6 2.5 -2.5 6 -2.5 -6 -6 -2.5 6 -2.5z M160 150 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z" fill="#FFE14D"/>` : '';
@@ -522,7 +522,6 @@ function petSVG(opt = {}) {
     <path d="M100 58 C138 58 158 84 157 114 C156 130 153 140 158 157 C163 177 139 188 100 188 C61 188 37 177 42 157 C47 140 44 130 43 114 C42 84 62 58 100 58Z" fill="${fur}" ${O}/>
     <path d="M45 106 l-9 4 7 4 -7 6 8 2 M155 106 l9 4 -7 4 7 6 -8 2" fill="${fur}" ${O} stroke-width="2.6"/>
     <path d="M92 60 l3 -8 4 6 3 -8 3 8 4 -6 1 8" fill="${fur}" ${O} stroke-width="2.6"/>
-    <ellipse cx="100" cy="104" rx="38" ry="26" fill="${lt}" opacity=".85"/>
     <path d="M100 124 C122 124 134 140 133 158 C132 176 118 186 100 186 C82 186 68 176 67 158 C66 140 78 124 100 124Z" fill="${belly}" stroke="${L}" stroke-width="2" stroke-opacity=".35"/>
     <path d="M54 146 q4 4 1 9 M58 162 q4 4 1 9 M146 146 q-4 4 -1 9 M142 162 q-4 4 -1 9 M90 166 q4 3 8 0 M102 176 q4 3 8 0" stroke="${L}" stroke-width="1.8" fill="none" stroke-linecap="round" opacity=".35"/>
     <!-- 顔 -->
