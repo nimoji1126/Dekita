@@ -278,7 +278,7 @@ nav.tabs .badge{position:absolute;margin-left:22px;margin-top:-2px;background:va
    つかむ！ — アニメの役をつかむための目標管理
    データはこのスマホの中（localStorage）にだけ保存されます
    ========================================================= */
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const KEY = 'tsukamu-v1';
 
 /* ---------- 日付まわり（夜型なので朝4時に日付が切りかわる） ---------- */
@@ -362,7 +362,7 @@ const ITEMS = [
 ];
 const SLOTS = { head: 'あたま', face: 'かお', hand: 'もちもの', neck: 'くび', bg: 'はいけい', fur: '毛の色' };
 const RARE = { 1: ['ふつう', '#7B2FF7'], 2: ['レア', '#00A3D0'], 3: ['スーパーレア', '#FF2E93'] };
-const FURS = { grey: ['#A19DAE', '#F4EDE4', '#6F6A7E', '#CBC7D5'], white: ['#ECE8EF', '#FFFFFF', '#BDB5C6', '#F8F6FA'], beige: ['#D7B188', '#FFF4E4', '#A6805A', '#EBD0B0'], velvet: ['#5A5468', '#F1ECF2', '#2F2B38', '#8D879C'], pinkfur: ['#F0A6C6', '#FFF1F7', '#CF769D', '#F8CBDD'] };
+const FURS = { grey: ['#BDB8C7', '#FBF5EC', '#958FA3', '#D9D5E0'], white: ['#F6F3F7', '#FFFFFF', '#CFC8D6', '#FFFFFF'], beige: ['#E3C29C', '#FFF6E8', '#B98F66', '#F0D9BD'], velvet: ['#6A6378', '#F6F1F4', '#433D4E', '#9A93A8'], pinkfur: ['#F5B9D2', '#FFF4F8', '#DE8DB1', '#FBD6E5'] };
 const BGS = {
   none: 'linear-gradient(180deg,#FFE3F3,#E9DCFF)',
   night: 'radial-gradient(circle at 20% 20%,#fff 1px,transparent 2px) 0 0/40px 40px,radial-gradient(circle at 70% 60%,#FFE14D 1.5px,transparent 2.5px) 0 0/60px 60px,linear-gradient(180deg,#2A1B6B,#7B2FF7)',
@@ -491,68 +491,57 @@ function petSVG(opt = {}) {
   const st = stageOf(lv), w = opt.wear ?? S.pet.wear;
   const fk = FURS[w.fur] ? w.fur : 'grey';
   const [fur, belly, dk, lt] = FURS[fk];
-  const sc = st.sc, mood = opt.mood || 'happy', g = 'cg' + fk;
-  const EYE = '#17111E';
-  const eye = (x, flip) => `<ellipse cx="${x}" cy="93" rx="10.5" ry="12" fill="${EYE}"/><ellipse cx="${x + (flip ? -3.5 : 3.5)}" cy="87.5" rx="4.2" ry="4.6" fill="#fff"/><circle cx="${x + (flip ? 3 : -3)}" cy="99" r="1.8" fill="#fff" opacity=".9"/>`;
+  const sc = st.sc, mood = opt.mood || 'happy';
+  const L = '#4B3A46', O = `stroke="${L}" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"`;
+  const eye = x => `<ellipse cx="${x}" cy="96" rx="6.2" ry="7.6" fill="#33242D"/><circle cx="${x + 2}" cy="93" r="2.3" fill="#fff"/>`;
   const eyes = mood === 'wink'
-    ? `<path d="M70 93 q10 -9 20 0" stroke="${EYE}" stroke-width="4.5" fill="none" stroke-linecap="round"/>${eye(120)}`
+    ? `<path d="M73 97 q7 -6 14 0" ${O} fill="none"/>${eye(120)}`
     : mood === 'sleep'
-    ? `<path d="M70 94 q10 8 20 0 M110 94 q10 8 20 0" stroke="${EYE}" stroke-width="4.5" fill="none" stroke-linecap="round"/>`
+    ? `<path d="M73 96 q7 5 14 0 M113 96 q7 5 14 0" ${O} fill="none"/>`
     : eye(80) + eye(120);
   const acc = s => ACC[w[s]] || '';
-  const tuft = (x, y, d) => `<path d="M${x} ${y} l${-7 * d} 4 ${6 * d} 3 ${-7 * d} 6 ${7 * d} 2 ${-4 * d} 6 ${8 * d} -2z" fill="${fur}"/>`;
   const aura = st.n === 'スター' ? `<circle cx="100" cy="110" r="92" fill="url(#aura)"/><path d="M30 40 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z M170 60 l2.5 6 6 2.5 -6 2.5 -2.5 6 -2.5 -6 -6 -2.5 6 -2.5z M160 150 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z" fill="#FFE14D"/>` : '';
   return `<svg viewBox="0 0 200 200" class="${opt.cls || ''}" xmlns="http://www.w3.org/2000/svg">
   <defs><radialGradient id="aura"><stop offset="0" stop-color="#FFE14D" stop-opacity=".55"/><stop offset="1" stop-color="#FFE14D" stop-opacity="0"/></radialGradient>
-   <linearGradient id="${g}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${dk}"/><stop offset=".55" stop-color="${fur}"/></linearGradient>
-   <linearGradient id="${g}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${dk}"/><stop offset=".45" stop-color="${fur}"/></linearGradient>
-  </defs>
+   <filter id="hand" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter></defs>
   ${aura}
   <g transform="translate(${100 - 100 * sc} ${200 - 200 * sc}) scale(${sc})">
-   <g class="breath">
-    <ellipse cx="100" cy="189" rx="56" ry="7" fill="rgba(42,18,64,.13)"/>
-    <!-- しっぽ（ふわふわ） -->
-    <g fill="${dk}">
-     <path d="M130 160 C148 170 176 160 183 130 C188 108 181 88 166 78 C160 75 156 78 159 83 C169 96 168 114 159 127 C151 138 141 144 130 148Z"/>
-     <circle cx="146" cy="164" r="10"/><circle cx="161" cy="159" r="11"/><circle cx="173" cy="147" r="11"/><circle cx="180" cy="131" r="10"/><circle cx="181" cy="114" r="9"/><circle cx="177" cy="98" r="8"/><circle cx="170" cy="86" r="6.5"/>
-    </g>
-    <path d="M146 156 q22 -6 28 -34 M156 146 q14 -12 15 -34" stroke="${fur}" stroke-width="2.2" fill="none" stroke-linecap="round" opacity=".5"/>
-    <!-- からだ -->
-    <path d="M50 152 C48 120 70 106 100 106 C130 106 152 120 150 152 C149 174 133 187 100 187 C67 187 51 174 50 152Z" fill="url(#${g}b)"/>
-    ${tuft(52, 140, 1)}${tuft(148, 140, -1)}
-    <path d="M70 154 C70 136 84 128 100 128 C116 128 130 136 130 154 C130 173 118 185 100 185 C82 185 70 173 70 154Z" fill="${belly}"/>
-    <path d="M74 140 l5 -7 4 5 5 -8 4 7 4 -8 4 8 4 -7 4 8 5 -7 4 6 5 -6 v12 h-48z" fill="${belly}"/>
-    <path d="M86 160 q4 3 8 0 M106 166 q4 3 8 0 M94 174 q4 3 8 0" stroke="${lt}" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".8"/>
-    <!-- 足 -->
-    <ellipse cx="80" cy="185" rx="12" ry="6" fill="#F5B2AC"/><ellipse cx="120" cy="185" rx="12" ry="6" fill="#F5B2AC"/>
-    <path d="M75 186 v-3 M80 187 v-3 M85 186 v-3 M115 186 v-3 M120 187 v-3 M125 186 v-3" stroke="#E2877F" stroke-width="1.4" stroke-linecap="round"/>
+   <g class="breath"><g filter="url(#hand)">
+    <ellipse cx="100" cy="190" rx="54" ry="6" fill="rgba(42,18,64,.12)"/>
+    <!-- しっぽ -->
+    <path d="M140 170 q12 6 24 -1 q14 -3 18 -14 q11 -7 10 -20 q8 -11 1 -23 q1 -13 -10 -19 q-5 -10 -18 -7 q-9 5 -2 11 q11 8 9 23 q1 15 -9 23 q-7 10 -24 12z" fill="${dk}" ${O}/>
+    <path d="M154 160 q18 -6 24 -26 M162 146 q12 -10 12 -30 M172 98 q6 6 6 14" stroke="${lt}" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".75"/>
     <!-- 耳 -->
-    <ellipse cx="64" cy="44" rx="25" ry="29" fill="${dk}" transform="rotate(-22 64 44)"/>
-    <ellipse cx="66" cy="46" rx="19" ry="23" fill="#F4A39C" transform="rotate(-22 66 46)"/>
-    <ellipse cx="69" cy="51" rx="10" ry="14" fill="#F9C6BF" transform="rotate(-22 69 51)"/>
-    <ellipse cx="136" cy="44" rx="25" ry="29" fill="${dk}" transform="rotate(22 136 44)"/>
-    <ellipse cx="134" cy="46" rx="19" ry="23" fill="#F4A39C" transform="rotate(22 134 46)"/>
-    <ellipse cx="131" cy="51" rx="10" ry="14" fill="#F9C6BF" transform="rotate(22 131 51)"/>
-    <!-- あたま -->
-    <path d="M47 98 C47 66 71 50 100 50 C129 50 153 66 153 98 C153 122 131 139 100 139 C69 139 47 122 47 98Z" fill="url(#${g}h)"/>
-    ${tuft(50, 102, 1)}${tuft(150, 102, -1)}
-    <path d="M94 55 q2 4 1 8 M100 54 q1 4 0 8 M106 55 q-2 4 -1 8" stroke="${dk}" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".45"/>
-    <ellipse cx="100" cy="103" rx="42" ry="31" fill="${lt}"/>
-    <ellipse cx="100" cy="122" rx="24" ry="13" fill="${belly}"/>
+    <ellipse cx="62" cy="50" rx="24" ry="27" fill="${fur}" ${O} transform="rotate(-16 62 50)"/>
+    <ellipse cx="64" cy="53" rx="15" ry="18" fill="#F6B2AC" transform="rotate(-16 64 53)"/>
+    <path d="M60 46 q4 8 3 16" stroke="#E58C88" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <ellipse cx="138" cy="50" rx="24" ry="27" fill="${fur}" ${O} transform="rotate(16 138 50)"/>
+    <ellipse cx="136" cy="53" rx="15" ry="18" fill="#F6B2AC" transform="rotate(16 136 53)"/>
+    <path d="M140 46 q-4 8 -3 16" stroke="#E58C88" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <!-- おもちボディ -->
+    <path d="M100 58 C138 58 158 84 157 114 C156 130 153 140 158 157 C163 177 139 188 100 188 C61 188 37 177 42 157 C47 140 44 130 43 114 C42 84 62 58 100 58Z" fill="${fur}" ${O}/>
+    <path d="M45 106 l-9 4 7 4 -7 6 8 2 M155 106 l9 4 -7 4 7 6 -8 2" fill="${fur}" ${O} stroke-width="2.6"/>
+    <path d="M92 60 l3 -8 4 6 3 -8 3 8 4 -6 1 8" fill="${fur}" ${O} stroke-width="2.6"/>
+    <ellipse cx="100" cy="104" rx="38" ry="26" fill="${lt}" opacity=".85"/>
+    <path d="M100 124 C122 124 134 140 133 158 C132 176 118 186 100 186 C82 186 68 176 67 158 C66 140 78 124 100 124Z" fill="${belly}" stroke="${L}" stroke-width="2" stroke-opacity=".35"/>
+    <path d="M54 146 q4 4 1 9 M58 162 q4 4 1 9 M146 146 q-4 4 -1 9 M142 162 q-4 4 -1 9 M90 166 q4 3 8 0 M102 176 q4 3 8 0" stroke="${L}" stroke-width="1.8" fill="none" stroke-linecap="round" opacity=".35"/>
+    <!-- 顔 -->
     ${eyes}
-    <ellipse cx="66" cy="110" rx="8.5" ry="5" fill="#FF8DB8" opacity=".5"/><ellipse cx="134" cy="110" rx="8.5" ry="5" fill="#FF8DB8" opacity=".5"/>
-    <ellipse cx="93" cy="112" rx="8.5" ry="7" fill="${belly}"/><ellipse cx="107" cy="112" rx="8.5" ry="7" fill="${belly}"/>
-    <path d="M95.5 104 q4.5 -3 9 0 q-1.2 4.6 -4.5 5.6 q-3.3 -1 -4.5 -5.6z" fill="#F08A9C"/>
-    <path d="M100 109.5 v3 M100 112.5 q-3.6 3.6 -7.2 .6 M100 112.5 q3.6 3.6 7.2 .6" stroke="#7A5466" stroke-width="1.6" fill="none" stroke-linecap="round"/>
-    <rect x="97.6" y="113.6" width="4.8" height="4.6" rx="1.2" fill="#fff" stroke="#D9D2DF" stroke-width=".8"/>
-    <path d="M84 111 Q62 104 38 103 M85 115 Q63 117 41 124 M116 111 Q138 104 162 103 M115 115 Q137 117 159 124" stroke="${dk}" stroke-width="1" fill="none" opacity=".4" stroke-linecap="round"/>
-    ${acc('neck') ? `<g transform="translate(0 7)">${acc('neck')}</g>` : ''}
-    <!-- おてて -->
-    <ellipse cx="88" cy="137" rx="9" ry="9" fill="${fur}"/><ellipse cx="112" cy="137" rx="9" ry="9" fill="${fur}"/>
-    <ellipse cx="89" cy="143" rx="7.5" ry="5.5" fill="#F7B8B2"/><ellipse cx="111" cy="143" rx="7.5" ry="5.5" fill="#F7B8B2"/>
-    <path d="M86 145 v2 M89 146 v2 M92 145 v2 M108 145 v2 M111 146 v2 M114 145 v2" stroke="#E2877F" stroke-width="1.2" stroke-linecap="round"/>
+    <ellipse cx="68" cy="110" rx="9" ry="5.5" fill="#FF9EBB" opacity=".6"/><ellipse cx="132" cy="110" rx="9" ry="5.5" fill="#FF9EBB" opacity=".6"/>
+    <path d="M63 112 l3 -5 M68 112 l3 -5 M73 112 l3 -5 M127 112 l3 -5 M132 112 l3 -5 M137 112 l3 -5" stroke="#F06C95" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M96 104 q4 -2.5 8 0 q-1.5 4 -4 4.5 q-2.5 -.5 -4 -4.5z" fill="#F38CA0" stroke="${L}" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M100 108.5 v2.5 M100 111 q-3 4 -6.5 1 M100 111 q3 4 6.5 1" stroke="${L}" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <path d="M60 103 l-17 -4 M60 108 l-17 1 M140 103 l17 -4 M140 108 l17 1" stroke="${L}" stroke-width="1.6" stroke-linecap="round" opacity=".6"/>
+    ${acc('neck') ? `<g transform="translate(0 ${w.neck === 'bowtie' ? -6 : 7})">${acc('neck')}</g>` : ''}
+    <!-- おてて・あし -->
+    <ellipse cx="87" cy="140" rx="9.5" ry="8" fill="${fur}" ${O} stroke-width="2.6" transform="rotate(-18 87 140)"/>
+    <ellipse cx="113" cy="140" rx="9.5" ry="8" fill="${fur}" ${O} stroke-width="2.6" transform="rotate(18 113 140)"/>
+    <ellipse cx="89" cy="144" rx="5.5" ry="3.6" fill="#F6B2AC" transform="rotate(-18 89 144)"/><ellipse cx="111" cy="144" rx="5.5" ry="3.6" fill="#F6B2AC" transform="rotate(18 111 144)"/>
+    <path d="M85 146 l1 2.5 M89 147 l.5 2.5 M115 146 l-1 2.5 M111 147 l-.5 2.5" stroke="${L}" stroke-width="1.4" stroke-linecap="round" opacity=".6"/>
+    <ellipse cx="80" cy="186" rx="13" ry="6.5" fill="#F4B5AF" ${O} stroke-width="2.6"/><ellipse cx="120" cy="186" rx="13" ry="6.5" fill="#F4B5AF" ${O} stroke-width="2.6"/>
+    <path d="M76 185 v-3 M81 186 v-3 M115 186 v-3 M120 185 v-3" stroke="${L}" stroke-width="1.5" stroke-linecap="round" opacity=".6"/>
     ${acc('face')}${acc('head')}${acc('hand')}
-   </g>
+   </g></g>
   </g></svg>`;
 }
 const ACC = {
@@ -814,7 +803,7 @@ function viewLog() {
     </div>
     <div class="row" style="margin-bottom:8px"><button class="btn ghost sm" data-a="toggle" data-v="sound">${S.settings.sound ? '🔊 音あり' : '🔇 音なし'}</button><button class="btn ghost sm" data-a="toggle" data-v="vibe">${S.settings.vibe ? '📳 バイブあり' : '📴 バイブなし'}</button></div>
     <div class="row"><button class="btn ghost sm" data-a="export">💾 バックアップを保存</button><button class="btn ghost sm" data-a="import">📂 バックアップから戻す</button></div>
-    <p class="help">記録はこのスマホの中だけ。機種変更の前にバックアップを保存してね。<br><a href="../" style="color:var(--vio)">← できた！（スケジュール）を開く</a>　v${APP_VERSION}</p>
+    <p class="help">記録はこのスマホの中だけ。機種変更の前にバックアップを保存してね。<br><a href="https://nimoji1126.github.io/Dekita/" style="color:var(--vio)">← できた！（スケジュール）を開く</a>　v${APP_VERSION}</p>
   </div>`;
 }
 
