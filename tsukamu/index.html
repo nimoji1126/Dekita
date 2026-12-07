@@ -193,7 +193,7 @@ input,textarea,select{font-family:inherit;font-size:16px;font-weight:700;color:v
 .cc b{display:block;font-size:15px}
 .cc .x{position:absolute;right:6px;top:4px;background:none;color:#D7C6E0;font-size:15px}
 
-/* ===== もふ部屋 ===== */
+/* ===== ちゅらの部屋 ===== */
 .room{border-radius:28px;height:330px;position:relative;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;box-shadow:0 5px 0 rgba(123,47,247,.18)}
 .room svg.pet{width:260px;height:260px;margin-bottom:6px;position:relative;z-index:2}
 .room .bubble{position:absolute;top:14px;left:14px;right:14px;background:#fff;border-radius:18px;padding:10px 14px;font-size:14px;line-height:1.5;z-index:3;box-shadow:0 3px 0 rgba(0,0,0,.08)}
@@ -278,7 +278,7 @@ nav.tabs .badge{position:absolute;margin-left:22px;margin-top:-2px;background:va
    つかむ！ — アニメの役をつかむための目標管理
    データはこのスマホの中（localStorage）にだけ保存されます
    ========================================================= */
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const KEY = 'tsukamu-v1';
 
 /* ---------- 日付まわり（夜型なので朝4時に日付が切りかわる） ---------- */
@@ -362,7 +362,7 @@ const ITEMS = [
 ];
 const SLOTS = { head: 'あたま', face: 'かお', hand: 'もちもの', neck: 'くび', bg: 'はいけい', fur: '毛の色' };
 const RARE = { 1: ['ふつう', '#7B2FF7'], 2: ['レア', '#00A3D0'], 3: ['スーパーレア', '#FF2E93'] };
-const FURS = { grey: ['#B7B1C6', '#EEEBF4', '#8E879F'], white: ['#F4F1F7', '#FFFFFF', '#C9C2D3'], beige: ['#E6C59C', '#FFF1DC', '#B9946A'], velvet: ['#575066', '#CFC8DA', '#36303F'], pinkfur: ['#F7B3D2', '#FFE6F2', '#D8789F'] };
+const FURS = { grey: ['#A19DAE', '#F4EDE4', '#6F6A7E', '#CBC7D5'], white: ['#ECE8EF', '#FFFFFF', '#BDB5C6', '#F8F6FA'], beige: ['#D7B188', '#FFF4E4', '#A6805A', '#EBD0B0'], velvet: ['#5A5468', '#F1ECF2', '#2F2B38', '#8D879C'], pinkfur: ['#F0A6C6', '#FFF1F7', '#CF769D', '#F8CBDD'] };
 const BGS = {
   none: 'linear-gradient(180deg,#FFE3F3,#E9DCFF)',
   night: 'radial-gradient(circle at 20% 20%,#fff 1px,transparent 2px) 0 0/40px 40px,radial-gradient(circle at 70% 60%,#FFE14D 1.5px,transparent 2.5px) 0 0/60px 60px,linear-gradient(180deg,#2A1B6B,#7B2FF7)',
@@ -386,7 +386,7 @@ function fresh() {
     weeks: { [w]: SUGGEST_WEEK.p1.map(x => ({ t: x, done: false })) },
     logs: {}, modeOverride: {}, dayModes: { ...DEFAULT_DAYMODES },
     auditions: [], links: [], reviews: {}, chars: [],
-    pet: { name: 'もふ', owned: [], wear: {}, treats: 0, love: 0 },
+    pet: { name: 'ちゅら', owned: [], wear: {}, treats: 0, love: 0 },
     capsules: 1, awards: { clear: {}, lvl: 1, aud: {}, rev: {}, back: {} },
     settings: { sound: true, vibe: true }, lastOpen: t,
   };
@@ -489,38 +489,68 @@ function bigCele(title, sub) {
 function petSVG(opt = {}) {
   const lv = opt.lv ?? lvOf(xpTotal());
   const st = stageOf(lv), w = opt.wear ?? S.pet.wear;
-  const [fur, belly, dk] = FURS[w.fur || 'grey'] || FURS.grey;
-  const sc = st.sc, mood = opt.mood || 'happy';
+  const fk = FURS[w.fur] ? w.fur : 'grey';
+  const [fur, belly, dk, lt] = FURS[fk];
+  const sc = st.sc, mood = opt.mood || 'happy', g = 'cg' + fk;
+  const EYE = '#17111E';
+  const eye = (x, flip) => `<ellipse cx="${x}" cy="93" rx="10.5" ry="12" fill="${EYE}"/><ellipse cx="${x + (flip ? -3.5 : 3.5)}" cy="87.5" rx="4.2" ry="4.6" fill="#fff"/><circle cx="${x + (flip ? 3 : -3)}" cy="99" r="1.8" fill="#fff" opacity=".9"/>`;
   const eyes = mood === 'wink'
-    ? `<path d="M74 92 q8 -7 16 0" stroke="#1A0F24" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="118" cy="92" r="9" fill="#1A0F24"/><circle cx="121" cy="88" r="3.2" fill="#fff"/>`
+    ? `<path d="M70 93 q10 -9 20 0" stroke="${EYE}" stroke-width="4.5" fill="none" stroke-linecap="round"/>${eye(120)}`
     : mood === 'sleep'
-    ? `<path d="M74 94 q8 6 16 0 M110 94 q8 6 16 0" stroke="#1A0F24" stroke-width="4" fill="none" stroke-linecap="round"/>`
-    : `<circle cx="82" cy="92" r="9" fill="#1A0F24"/><circle cx="118" cy="92" r="9" fill="#1A0F24"/><circle cx="85" cy="88" r="3.2" fill="#fff"/><circle cx="121" cy="88" r="3.2" fill="#fff"/><circle cx="79" cy="96" r="1.6" fill="#fff"/><circle cx="115" cy="96" r="1.6" fill="#fff"/>`;
+    ? `<path d="M70 94 q10 8 20 0 M110 94 q10 8 20 0" stroke="${EYE}" stroke-width="4.5" fill="none" stroke-linecap="round"/>`
+    : eye(80) + eye(120);
   const acc = s => ACC[w[s]] || '';
+  const tuft = (x, y, d) => `<path d="M${x} ${y} l${-7 * d} 4 ${6 * d} 3 ${-7 * d} 6 ${7 * d} 2 ${-4 * d} 6 ${8 * d} -2z" fill="${fur}"/>`;
   const aura = st.n === 'スター' ? `<circle cx="100" cy="110" r="92" fill="url(#aura)"/><path d="M30 40 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z M170 60 l2.5 6 6 2.5 -6 2.5 -2.5 6 -2.5 -6 -6 -2.5 6 -2.5z M160 150 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z" fill="#FFE14D"/>` : '';
   return `<svg viewBox="0 0 200 200" class="${opt.cls || ''}" xmlns="http://www.w3.org/2000/svg">
-  <defs><radialGradient id="aura"><stop offset="0" stop-color="#FFE14D" stop-opacity=".55"/><stop offset="1" stop-color="#FFE14D" stop-opacity="0"/></radialGradient></defs>
+  <defs><radialGradient id="aura"><stop offset="0" stop-color="#FFE14D" stop-opacity=".55"/><stop offset="1" stop-color="#FFE14D" stop-opacity="0"/></radialGradient>
+   <linearGradient id="${g}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${dk}"/><stop offset=".55" stop-color="${fur}"/></linearGradient>
+   <linearGradient id="${g}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${dk}"/><stop offset=".45" stop-color="${fur}"/></linearGradient>
+  </defs>
   ${aura}
   <g transform="translate(${100 - 100 * sc} ${200 - 200 * sc}) scale(${sc})">
    <g class="breath">
-    <ellipse cx="100" cy="188" rx="58" ry="8" fill="rgba(42,18,64,.12)"/>
-    <path d="M150 150 q34 -6 30 -40 q-2 -14 -12 -10 q6 22 -24 36z" fill="${dk}"/>
-    <ellipse cx="100" cy="140" rx="60" ry="50" fill="${fur}"/>
-    <ellipse cx="100" cy="150" rx="36" ry="34" fill="${belly}"/>
-    ${acc('neck')}
-    <ellipse cx="62" cy="50" rx="21" ry="29" fill="${fur}" transform="rotate(-18 62 50)"/>
-    <ellipse cx="62" cy="52" rx="12" ry="19" fill="#FFB8D5" transform="rotate(-18 62 52)"/>
-    <ellipse cx="138" cy="50" rx="21" ry="29" fill="${fur}" transform="rotate(18 138 50)"/>
-    <ellipse cx="138" cy="52" rx="12" ry="19" fill="#FFB8D5" transform="rotate(18 138 52)"/>
-    <ellipse cx="100" cy="96" rx="52" ry="46" fill="${fur}"/>
-    <ellipse cx="100" cy="110" rx="26" ry="18" fill="${belly}"/>
+    <ellipse cx="100" cy="189" rx="56" ry="7" fill="rgba(42,18,64,.13)"/>
+    <!-- しっぽ（ふわふわ） -->
+    <g fill="${dk}">
+     <path d="M130 160 C148 170 176 160 183 130 C188 108 181 88 166 78 C160 75 156 78 159 83 C169 96 168 114 159 127 C151 138 141 144 130 148Z"/>
+     <circle cx="146" cy="164" r="10"/><circle cx="161" cy="159" r="11"/><circle cx="173" cy="147" r="11"/><circle cx="180" cy="131" r="10"/><circle cx="181" cy="114" r="9"/><circle cx="177" cy="98" r="8"/><circle cx="170" cy="86" r="6.5"/>
+    </g>
+    <path d="M146 156 q22 -6 28 -34 M156 146 q14 -12 15 -34" stroke="${fur}" stroke-width="2.2" fill="none" stroke-linecap="round" opacity=".5"/>
+    <!-- からだ -->
+    <path d="M50 152 C48 120 70 106 100 106 C130 106 152 120 150 152 C149 174 133 187 100 187 C67 187 51 174 50 152Z" fill="url(#${g}b)"/>
+    ${tuft(52, 140, 1)}${tuft(148, 140, -1)}
+    <path d="M70 154 C70 136 84 128 100 128 C116 128 130 136 130 154 C130 173 118 185 100 185 C82 185 70 173 70 154Z" fill="${belly}"/>
+    <path d="M74 140 l5 -7 4 5 5 -8 4 7 4 -8 4 8 4 -7 4 8 5 -7 4 6 5 -6 v12 h-48z" fill="${belly}"/>
+    <path d="M86 160 q4 3 8 0 M106 166 q4 3 8 0 M94 174 q4 3 8 0" stroke="${lt}" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".8"/>
+    <!-- 足 -->
+    <ellipse cx="80" cy="185" rx="12" ry="6" fill="#F5B2AC"/><ellipse cx="120" cy="185" rx="12" ry="6" fill="#F5B2AC"/>
+    <path d="M75 186 v-3 M80 187 v-3 M85 186 v-3 M115 186 v-3 M120 187 v-3 M125 186 v-3" stroke="#E2877F" stroke-width="1.4" stroke-linecap="round"/>
+    <!-- 耳 -->
+    <ellipse cx="64" cy="44" rx="25" ry="29" fill="${dk}" transform="rotate(-22 64 44)"/>
+    <ellipse cx="66" cy="46" rx="19" ry="23" fill="#F4A39C" transform="rotate(-22 66 46)"/>
+    <ellipse cx="69" cy="51" rx="10" ry="14" fill="#F9C6BF" transform="rotate(-22 69 51)"/>
+    <ellipse cx="136" cy="44" rx="25" ry="29" fill="${dk}" transform="rotate(22 136 44)"/>
+    <ellipse cx="134" cy="46" rx="19" ry="23" fill="#F4A39C" transform="rotate(22 134 46)"/>
+    <ellipse cx="131" cy="51" rx="10" ry="14" fill="#F9C6BF" transform="rotate(22 131 51)"/>
+    <!-- あたま -->
+    <path d="M47 98 C47 66 71 50 100 50 C129 50 153 66 153 98 C153 122 131 139 100 139 C69 139 47 122 47 98Z" fill="url(#${g}h)"/>
+    ${tuft(50, 102, 1)}${tuft(150, 102, -1)}
+    <path d="M94 55 q2 4 1 8 M100 54 q1 4 0 8 M106 55 q-2 4 -1 8" stroke="${dk}" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".45"/>
+    <ellipse cx="100" cy="103" rx="42" ry="31" fill="${lt}"/>
+    <ellipse cx="100" cy="122" rx="24" ry="13" fill="${belly}"/>
     ${eyes}
-    <ellipse cx="72" cy="108" rx="9" ry="5.5" fill="#FF8FC2" opacity=".55"/><ellipse cx="128" cy="108" rx="9" ry="5.5" fill="#FF8FC2" opacity=".55"/>
-    <path d="M96 103 q4 3 8 0 q-4 5 -8 0z" fill="#FF7DB0"/>
-    <path d="M93 109 q3.5 4 7 0 q3.5 4 7 0" stroke="#5A3A55" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-    <path d="M76 104 l-22 -4 M76 108 l-22 2 M124 104 l22 -4 M124 108 l22 2" stroke="${dk}" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>
-    <ellipse cx="80" cy="178" rx="13" ry="8" fill="${belly}"/><ellipse cx="120" cy="178" rx="13" ry="8" fill="${belly}"/>
-    <ellipse cx="82" cy="150" rx="10" ry="8" fill="${belly}"/><ellipse cx="118" cy="150" rx="10" ry="8" fill="${belly}"/>
+    <ellipse cx="66" cy="110" rx="8.5" ry="5" fill="#FF8DB8" opacity=".5"/><ellipse cx="134" cy="110" rx="8.5" ry="5" fill="#FF8DB8" opacity=".5"/>
+    <ellipse cx="93" cy="112" rx="8.5" ry="7" fill="${belly}"/><ellipse cx="107" cy="112" rx="8.5" ry="7" fill="${belly}"/>
+    <path d="M95.5 104 q4.5 -3 9 0 q-1.2 4.6 -4.5 5.6 q-3.3 -1 -4.5 -5.6z" fill="#F08A9C"/>
+    <path d="M100 109.5 v3 M100 112.5 q-3.6 3.6 -7.2 .6 M100 112.5 q3.6 3.6 7.2 .6" stroke="#7A5466" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <rect x="97.6" y="113.6" width="4.8" height="4.6" rx="1.2" fill="#fff" stroke="#D9D2DF" stroke-width=".8"/>
+    <path d="M84 111 Q62 104 38 103 M85 115 Q63 117 41 124 M116 111 Q138 104 162 103 M115 115 Q137 117 159 124" stroke="${dk}" stroke-width="1" fill="none" opacity=".4" stroke-linecap="round"/>
+    ${acc('neck') ? `<g transform="translate(0 7)">${acc('neck')}</g>` : ''}
+    <!-- おてて -->
+    <ellipse cx="88" cy="137" rx="9" ry="9" fill="${fur}"/><ellipse cx="112" cy="137" rx="9" ry="9" fill="${fur}"/>
+    <ellipse cx="89" cy="143" rx="7.5" ry="5.5" fill="#F7B8B2"/><ellipse cx="111" cy="143" rx="7.5" ry="5.5" fill="#F7B8B2"/>
+    <path d="M86 145 v2 M89 146 v2 M92 145 v2 M108 145 v2 M111 146 v2 M114 145 v2" stroke="#E2877F" stroke-width="1.2" stroke-linecap="round"/>
     ${acc('face')}${acc('head')}${acc('hand')}
    </g>
   </g></svg>`;
@@ -602,7 +632,7 @@ function viewToday() {
     <div class="lbl">TODAY CLEAR</div>
     <div class="ttl">🎉 今日のぶんクリア！</div>
     <div class="how">余裕があればガチャをもう少し。なければ今日はここで終わってOK。</div>
-    <button class="btn start" data-a="tab" data-v="pet">💊 もふ部屋でカプセルを開ける</button>
+    <button class="btn start" data-a="tab" data-v="pet">💊 ${esc(S.pet.name)}の部屋でカプセルを開ける</button>
   </div>`}
 
   <div class="card">
@@ -1023,7 +1053,7 @@ const ACT = {
   'cap-open': () => openCapsule(),
   'cap-wear': el => { const it = ITEMS.find(i => i.id === el.dataset.v); S.pet.wear[it.s] = it.id; WTAB = it.s; closeLayer(); save(); TAB = 'pet'; render(); },
   'cap-close': () => { closeLayer(); render(); },
-  petname: () => { S.pet.name = document.getElementById('petname').value.trim() || 'もふ'; save(); render(); toast(`よろしくね、${S.pet.name}！`); },
+  petname: () => { S.pet.name = document.getElementById('petname').value.trim() || 'ちゅら'; save(); render(); toast(`よろしくね、${S.pet.name}！`); },
   'sheet-bg': (el, ev) => { if (ev.target === el) closeLayer(); },
 };
 let RV = {};
@@ -1045,6 +1075,7 @@ document.addEventListener('input', ev => { if (ev.target.id?.startsWith('rv-')) 
 /* ---------- 起動 ---------- */
 (function boot() {
   const t = today();
+  if (S.pet.name === 'もふ') S.pet.name = 'ちゅら';
   const gap = diffDays(S.lastOpen || t, t);
   S._gap = gap >= 3 && !S.awards.back[t] ? gap : 0;
   if (S._gap) { S.awards.back[t] = true; S.capsules++; setTimeout(() => { toast('おかえり！ 戻ってきたごほうびにカプセル+1'); sound('cap'); }, 600); }
