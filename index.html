@@ -542,7 +542,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.18';
+const APP_VERSION = '1.19';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -1199,12 +1199,41 @@ let plMonth = ymd().slice(0, 7);     // 表示中の月 '2026-11'
 let moSel = ymd();                   // 月表示で選んでいる日
 const EN_MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
+// 日本の祝日をアプリの中で計算する（カレンダーから祝日が届かなくても赤くするため）
+const jpHolCache = {};
+function jpHolidays(y) {
+  if (jpHolCache[y]) return jpHolCache[y];
+  const p = n => String(n).padStart(2, '0'), key = (m, d) => `${y}-${p(m)}-${p(d)}`;
+  const nthMon = (m, n) => { const w = new Date(y, m - 1, 1).getDay(); return 1 + (8 - w) % 7 + (n - 1) * 7; };
+  const b = y - 1980, spring = Math.floor(20.8431 + 0.242194 * b - Math.floor(b / 4)), autumn = Math.floor(23.2488 + 0.242194 * b - Math.floor(b / 4));
+  const h = {};
+  [[1, 1, '元日'], [1, nthMon(1, 2), '成人の日'], [2, 11, '建国記念の日'], [2, 23, '天皇誕生日'], [3, spring, '春分の日'],
+   [4, 29, '昭和の日'], [5, 3, '憲法記念日'], [5, 4, 'みどりの日'], [5, 5, 'こどもの日'], [7, nthMon(7, 3), '海の日'],
+   [8, 11, '山の日'], [9, nthMon(9, 3), '敬老の日'], [9, autumn, '秋分の日'], [10, nthMon(10, 2), 'スポーツの日'],
+   [11, 3, '文化の日'], [11, 23, '勤労感謝の日']].forEach(([m, d, n]) => { h[key(m, d)] = n; });
+  // 振替休日：祝日が日曜なら、そのあと最初の祝日でない日
+  Object.keys(h).sort().forEach(k => {
+    if (s2d(k).getDay() !== 0) return;
+    const d = s2d(k);
+    do d.setDate(d.getDate() + 1); while (h[ymd(d)]);
+    h[ymd(d)] = '振替休日';
+  });
+  // 国民の休日：祝日にはさまれた平日
+  Object.keys(h).sort().forEach(k => {
+    const d = s2d(k); d.setDate(d.getDate() + 1); const mid = ymd(d);
+    d.setDate(d.getDate() + 1);
+    if (!h[mid] && h[ymd(d)] && s2d(mid).getDay() !== 0) h[mid] = '国民の休日';
+  });
+  return (jpHolCache[y] = h);
+}
+const jpHoliday = date => jpHolidays(+date.slice(0, 4))[date] || null;
+
 // その日に書くもの（予定・タスク・できた数）をまとめる
 function dayData(date) {
   const t = ymd();
   const evs = state.events.items.filter(e => overlapsDay(e, date));
   const allDay = evs.filter(e => e.allDay);
-  const holiday = allDay.find(e => e.holiday || /祝日|holiday/i.test(e.calName || ''));
+  const holiday = allDay.find(e => e.holiday || /祝日|holiday/i.test(e.calName || '')) || (jpHoliday(date) ? { title: jpHoliday(date), holiday: true } : null);
   const timedEv = evs.filter(e => !e.allDay);
   const tasks = state.tasks.filter(x => x.due === date || (date === t && !x.done && x.due && x.due < t));
   // 時間のあるもの（予定＋時間つきタスク）を時刻順に、そのあと「タスクのみ」
