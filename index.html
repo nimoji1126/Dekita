@@ -542,7 +542,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.19';
+const APP_VERSION = '1.20';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -2334,6 +2334,8 @@ async function fetchAccountEvents(acc, from, to) {
   }
   return out;
 }
+// 名前に「NG」が入った予定は出さない（本人の希望）。Meeting・onboarding などの英単語の中の ng は対象外
+const isNG = e => e.account !== 'batch' && /(^|[^A-Za-z])(NG|ＮＧ)(?![A-Za-z])/i.test(e.title || '');
 const evStart = e => e.allDay ? s2d(e.start).getTime() : new Date(e.start).getTime();
 const evEnd = e => e.allDay ? s2d(e.end).getTime() : new Date(e.end).getTime();
 let refreshing = false;
@@ -2365,7 +2367,7 @@ async function refreshEvents({ silent = false, from, to } = {}) {
   }
   const old = Date.now() - 75 * 864e5; // 2か月半より前の予定は保存しない（容量節約）
   const seen = new Set(); // 共有カレンダーで同じ予定が2回出ないように
-  items = items.filter(e => evEnd(e) > old).filter(e => { const k = e.uid + '|' + e.start; if (seen.has(k)) return false; seen.add(k); return true; });
+  items = items.filter(e => evEnd(e) > old && !isNG(e)).filter(e => { const k = e.uid + '|' + e.start; if (seen.has(k)) return false; seen.add(k); return true; });
   state.events = { fetchedAt: Date.now(), items };
   save();
   refreshing = false;

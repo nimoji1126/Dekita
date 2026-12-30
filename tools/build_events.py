@@ -2,9 +2,10 @@
 # 使い方: python3 tools/build_events.py 結果1.json [結果2.json ...] > events.json
 # ・ファイルは「コネクタの結果そのまま（[{"type":"text","text":"{...}"}] 形式）」でも「APIのJSON」でもOK
 # ・予定名・場所・説明・参加者・URL・元のIDは出力しない。時間と色だけ（会議っぽいものは名前を「MTG」、ほかは「予定あり」にする）
-# ・名前に「NG」が入っていて4時間以上のブロックは入れない（その時間には本人が別の予定を入れることが多いので）
+# ・名前に「NG」が入った予定は、長さに関係なく入れない（本人の希望）。Meeting・onboarding などの英単語の中の ng は対象外
 import json, sys, datetime, re
 # 会議っぽい予定だけ「MTG」と表示する（本人の希望）。名前そのものは出さない
+NG = re.compile(r'(?<![A-Za-z])(NG|ＮＧ)(?![A-Za-z])', re.I)
 MTG = re.compile(r'MTG|ミーティング|会議|定例|朝礼|打ち?合わ?せ|面談|1on1|Meet', re.I)
 PAL = {'1':'#7986cb','2':'#33b679','3':'#8e24aa','4':'#e67c73','5':'#f6c026','6':'#f5511d','7':'#039be5','8':'#616161','9':'#3f51b5','10':'#0b8043','11':'#d50000'}
 def load(path):
@@ -20,9 +21,7 @@ for path in sys.argv[1:]:
         allday = 'date' in e.get('start', {})
         s = e['start']['date'] if allday else e['start']['dateTime']
         en = e['end']['date'] if allday else e['end']['dateTime']
-        if not allday and 'NG' in (e.get('summary') or '').upper():
-            hours = (datetime.datetime.fromisoformat(en) - datetime.datetime.fromisoformat(s)).total_seconds() / 3600
-            if hours >= 4: continue
+        if NG.search(e.get('summary') or ''): continue
         k = (e.get('id'), s)
         if k in seen: continue
         seen.add(k)
