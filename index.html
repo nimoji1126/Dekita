@@ -542,7 +542,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.22';
+const APP_VERSION = '1.23';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -588,9 +588,9 @@ const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMin
 const s2d = s => new Date(s + 'T00:00:00');                                   // '2026-11-28' → 日付
 const addD = (s, n) => { const d = s2d(s); d.setDate(d.getDate() + n); return ymd(d); };
 // 何日かにまたがる終日の予定（実家に泊まる など）。due〜until（その日も含む）
-// 予定の色：ベイブレードの仕事は青、りあらの配信はオレンジ、ほかはいつもの色（本人の希望）
-const BEY_COLOR = '#2B7BE4', RIARA_COLOR = '#EE7A1A';
-const planColor = m => /ベイ|BEY|エクストリームカップ|カジュアルバトル/i.test(m.title || '') ? BEY_COLOR : /りあら|リアラ|七夜聖/.test(m.title || '') ? RIARA_COLOR : 'var(--purple)';
+// 予定の色：ベイブレードの仕事は青、りあらの配信はピンク、ほかの予定はオレンジ（本人の希望）
+const BEY_COLOR = '#2B7BE4', RIARA_COLOR = '#E0529C', PLAN_COLOR = '#EE7A1A';
+const planColor = m => /ベイ|BEY|エクストリームカップ|カジュアルバトル/i.test(m.title || '') ? BEY_COLOR : /りあら|リアラ|七夜聖/.test(m.title || '') ? RIARA_COLOR : PLAN_COLOR;
 const isSpan = m => m.type === 'plan' && m.start == null && m.until && m.until > m.due;
 const spansOn = d => state.moves.filter(m => isSpan(m) && m.due <= d && d <= m.until).sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : a.id < b.id ? -1 : 1);
 const spanRange = m => `${fmtDate(m.due)}〜${fmtDate(m.until)}`;
