@@ -318,6 +318,10 @@ input[type=date].dmini{width:auto;margin:0;font-size:14px;padding:5px 10px;borde
 .uchip.plan{border:0;background:color-mix(in srgb,var(--pc,var(--purple)) 16%,var(--card));color:var(--ink)}
 .wk-ad.plan{cursor:pointer}
 .kind4 .seg button{min-width:0;font-size:13px;padding:10px 2px}
+.pcolors{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:6px}
+.pcolors button{width:34px;height:34px;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 2px var(--line);background:var(--c);padding:0}
+.pcolors button.on{box-shadow:0 0 0 3px var(--ink)}
+.pcolors button.auto{width:auto;height:34px;border-radius:999px;padding:0 12px;background:var(--chip);color:var(--chip-ink);font-weight:800;font-size:13px}
 .blk.tk.done{border-color:var(--mint);background:var(--done-soft);box-shadow:none}
 .blk.tk.done b{text-decoration:line-through;color:var(--sub)}
 .blk .bt{min-width:0;flex:1}
@@ -542,7 +546,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.23';
+const APP_VERSION = '1.24';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -590,7 +594,9 @@ const addD = (s, n) => { const d = s2d(s); d.setDate(d.getDate() + n); return ym
 // 何日かにまたがる終日の予定（実家に泊まる など）。due〜until（その日も含む）
 // 予定の色：ベイブレードの仕事は青、りあらの配信はピンク、ほかの予定はオレンジ（本人の希望）
 const BEY_COLOR = '#2B7BE4', RIARA_COLOR = '#E0529C', PLAN_COLOR = '#EE7A1A';
-const planColor = m => /ベイ|BEY|エクストリームカップ|カジュアルバトル/i.test(m.title || '') ? BEY_COLOR : /りあら|リアラ|七夜聖/.test(m.title || '') ? RIARA_COLOR : PLAN_COLOR;
+// 自分で選べる色（予定の詳細のいちばん下）。「おまかせ」は名前で自動
+const PLAN_COLORS = [['#2F9E44', '緑'], ['#2B7BE4', '青'], ['#E0529C', 'ピンク'], ['#EE7A1A', 'オレンジ'], ['#8B5CF6', '紫'], ['#17A2B8', '水色'], ['#E6B800', '黄色'], ['#E0443C', '赤'], ['#9C6B4E', '茶色'], ['#7A7F8A', 'グレー']];
+const planColor = m => m.color ? m.color : /ベイ|BEY|エクストリームカップ|カジュアルバトル/i.test(m.title || '') ? BEY_COLOR : /りあら|リアラ|七夜聖/.test(m.title || '') ? RIARA_COLOR : PLAN_COLOR;
 const isSpan = m => m.type === 'plan' && m.start == null && m.until && m.until > m.due;
 const spansOn = d => state.moves.filter(m => isSpan(m) && m.due <= d && d <= m.until).sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : a.id < b.id ? -1 : 1);
 const spanRange = m => `${fmtDate(m.due)}〜${fmtDate(m.until)}`;
@@ -620,9 +626,9 @@ function save() {
 let state = load();
 // v1.17：朝早い時間はふだん隠す（予定がある日だけ自動で出る）ので、開始を8時に
 if (!state.settings.tlAuto) { if ((state.settings.tlStart ?? 6) < 8) state.settings.tlStart = 8; state.settings.tlAuto = true; }
-// 仕事の予定（毎朝届く events.enc の分）はいつも緑で出す。背景は薄い緑・文字は濃い色なので読みやすい
+// 仕事の予定（毎朝届く events.enc の分）は、ふつうの「📅 予定」として取り込む（最初の色は緑。あとで自由に編集できる）
 const WORK_COLOR = '#2F9E44';
-for (const e of state.events?.items || []) if (e.account === 'batch') e.color = WORK_COLOR;
+if (state.events?.items) state.events.items = state.events.items.filter(e => e.account !== 'batch'); // v1.24より前の「編集できない仕事の予定」は消す（予定として取り込み直す）
 let view = 'today';
 let sheet = null;          // 今開いているシート
 let drag = null;           // タイムラインで範囲選択中の状態
@@ -1984,6 +1990,9 @@ function convertKind(id, v) {
 function openMove(id) { if (!findMove(id)) return; sheet = { type: 'move', id, edit: false }; renderMoveSheet(); }
 // メモの中のURLはタップで開けるように
 const linkify = t => esc(t).replace(/https?:\/\/[^\s<>"']+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+const colorPicker = x => `<div class="label">色</div><div class="pcolors">
+    <button type="button" class="auto ${x.color ? '' : 'on'}" data-action="pcolor" data-v="">おまかせ</button>
+    ${PLAN_COLORS.map(([c, n]) => `<button type="button" class="${x.color === c ? 'on' : ''}" style="--c:${c}" data-action="pcolor" data-v="${c}" aria-label="${n}"></button>`).join('')}</div>`;
 function renderMoveView(x) {
   const isPlan = x.type === 'plan';
   const when = isSpan(x) ? `${spanRange(x)}（${diffDays(x.due, x.until) + 1}日間）` : `${fmtDate(x.due)} ${x.start == null ? '終日' : `${hm(x.start)}–${hm(x.end)}（${durLabel(x.end - x.start)}）`}`;
@@ -1992,6 +2001,7 @@ function renderMoveView(x) {
     ${isPlan ? `<div class="titlerow"><button class="check ${x.done ? 'on' : ''}" data-action="sheet-check" aria-label="${x.done ? '未完了にもどす' : '済みにする'}">${CHECK_SVG}</button><h3 class="pv-title ${x.done ? 'pdone' : ''}">${esc(x.title)}</h3></div>` : `<h3 class="pv-title">${esc(moveLabel(x))}</h3>`}
     <div class="pv-when">${when}</div>
     ${x.note ? `<div class="pv-note">${linkify(x.note)}</div>` : '<p class="help">メモはまだないよ</p>'}
+    ${isPlan ? colorPicker(x) : ''}
     <div class="sheet-foot">
       <button class="btn primary" data-action="move-edit">✏️ 編集する</button>
       <button class="btn" data-action="close-sheet">とじる</button>
@@ -2011,6 +2021,7 @@ function renderMoveSheet() {
     ${isSpan(x) ? `<div class="label lrow">何日まで？<input type="date" id="untilDate" class="dmini" value="${x.until || x.due}" min="${x.due}"></div>` : ''}
     <div class="label">メモ${isPlan ? '' : '<span class="sub">駅・乗り換えなど</span>'}</div>
     <textarea id="editNote" rows="${isPlan ? 2 : 3}" placeholder="${isPlan ? 'なんでもメモ' : '例：渋谷 13:05発 → 新宿'}">${esc(x.note || '')}</textarea>
+    ${isPlan ? colorPicker(x) : ''}
     <div class="sheet-foot">
       <button class="btn primary" data-action="sheet-save">決定</button>
       <button class="btn danger" data-action="move-del">🗑 削除</button>
@@ -2183,7 +2194,7 @@ function calStatus() {
   if (!hasCal()) return '⚪ まだつながっていないよ（下の手順でつなげてね）';
   if (calError) return '⚠️ 読み込めなかった：' + esc(calError);
   const n = state.events.items.length;
-  if (state.settings.syncKey && state.batchAt) return `✅ 毎朝の自動取り込みで届いています（${fmtDate(ymd(new Date(state.batchAt)))} ${fmtHM(state.batchAt)}時点・予定${n}件）`;
+  if (state.settings.syncKey && state.batchAt) return `✅ 毎朝の自動取り込みで届いています（${fmtDate(ymd(new Date(state.batchAt)))} ${fmtHM(state.batchAt)}時点・仕事の予定${Object.keys(state.batchSeen || {}).length}件）`;
   return state.events.fetchedAt ? `✅ つながっています（最終更新 ${fmtHM(state.events.fetchedAt)}・予定${n}件）` : '⏳ 読み込み中…';
 }
 // かんたん連携：自分のGoogleアカウントで動く小さなプログラム（Apps Script）から予定をもらう
@@ -2292,6 +2303,56 @@ async function fetchInbox() {
   state.inboxSeen = [...seen];
   if (n || u) { save(); render(); toast([n && `📅 ${n}件 取り込んだよ`, u && `✏️ ${u}件 直したよ`].filter(Boolean).join('・')); }
 }
+// 仕事カレンダーの予定 → アプリの「予定」に変える
+// ・はじめて届いたものは予定として追加（色は緑）
+// ・カレンダー側で時間や日にちが変わったら、自分で直していない項目だけ新しくする
+// ・カレンダーから消えたら、自分で手をつけていない予定だけ消す
+// ・自分で消したものは戻さない
+const BATCH_KEYS = ['due', 'start', 'end', 'until', 'title'];
+function batchToPlan(e) {
+  if (e.allDay) {
+    const p = { due: e.start, title: e.title };
+    const last = addD(e.end, -1);
+    if (last > e.start) p.until = last;
+    return p;
+  }
+  const s = new Date(e.start), en = new Date(e.end), due = ymd(s);
+  const mins = d => d.getHours() * 60 + d.getMinutes();
+  return { due, start: mins(s), end: ymd(en) > due ? 1440 : Math.max(mins(en), mins(s) + 5), title: e.title };
+}
+function syncBatch(list) {
+  const seen = state.batchSeen || (state.batchSeen = {});
+  const today = ymd(), ids = new Set();
+  let changed = false;
+  for (const e of list || []) {
+    if (!e.uid) continue;
+    ids.add(e.uid);
+    const p = batchToPlan(e), old = seen[e.uid];
+    if (!old) {
+      const pl = { id: e.uid, type: 'plan', note: '', color: WORK_COLOR, src: 'work', createdAt: Date.now() };
+      for (const k of BATCH_KEYS) if (p[k] != null) pl[k] = p[k];
+      state.moves.push(pl); seen[e.uid] = p; changed = true; continue;
+    }
+    const x = findMove(e.uid) || find(e.uid);
+    if (x) for (const k of BATCH_KEYS) {
+      if (old[k] === p[k] || x[k] !== old[k]) continue; // カレンダーが変わっていない or 自分で直した
+      if (p[k] == null) delete x[k]; else x[k] = p[k];
+      if ('steps' in x && x.start != null) x.size = sizeFromDur(x.end - x.start);
+      changed = true;
+    }
+    seen[e.uid] = p;
+  }
+  for (const id of Object.keys(seen)) {
+    if (ids.has(id)) continue;
+    const old = seen[id];
+    if (old.due >= today) { // 取り込む範囲の中なのに届かない＝カレンダーから消えた
+      const x = findMove(id);
+      if (x && !x.done && BATCH_KEYS.every(k => x[k] === old[k])) { state.moves = state.moves.filter(m => m.id !== id); changed = true; }
+    }
+    delete seen[id];
+  }
+  if (changed) save();
+}
 async function fetchBatch() {
   let enc;
   try { enc = await (await fetch('events.enc?t=' + Date.now(), { cache: 'no-store' })).json(); }
@@ -2299,7 +2360,7 @@ async function fetchBatch() {
   try {
     const j = await decryptEnc(enc);
     state.batchAt = new Date(j.generatedAt).getTime() || Date.now();
-    return j.events.map(e => ({ ...e, color: WORK_COLOR, account: 'batch' }));
+    return j.events;
   } catch (e) { throw new Error('合言葉が違うみたい'); }
 }
 async function fetchGas(from, to) {
@@ -2354,7 +2415,7 @@ async function refreshEvents({ silent = false, from, to } = {}) {
   let errors = 0;
   calError = '';
   if (state.settings.syncKey) {
-    try { const fresh = await fetchBatch(); items = items.filter(e => e.account !== 'batch').concat(fresh); }
+    try { syncBatch(await fetchBatch()); items = items.filter(e => e.account !== 'batch'); }
     catch (e) { errors++; calError = e.message; }
     await fetchInbox();
   }
@@ -2475,6 +2536,7 @@ const actions = {
   'step-toggle': el => { toggleStep(sheet.id, el.dataset.sid, el); setTimeout(() => sheet?.type === 'task' && renderTaskSheet(), 450); },
   'step-del': el => { const x = find(sheet.id); x.steps = x.steps.filter(s => s.id !== el.dataset.sid); autoSize(x); save(); renderTaskSheet(); },
   'move-open': el => openMove(el.dataset.id),
+  'pcolor': el => { const m = findMove(sheet?.id); if (!m) return; if (el.dataset.v) m.color = el.dataset.v; else delete m.color; save(); renderMoveSheet(); if (!sheet.edit) render(); },
   'move-edit': () => { sheet.edit = true; sheet.snap = snapOf(sheet.id); renderMoveSheet(); },
   'move-view': () => { sheet.edit = false; renderMoveSheet(); },
   'move-del': () => { if (!confirm(findMove(sheet.id)?.type === 'plan' ? 'この予定を削除する？' : 'この移動を削除する？')) return; rememberGone(sheet.id); state.moves = state.moves.filter(m => m.id !== sheet.id); save(); closeSheet(); },

@@ -1,9 +1,9 @@
 # Googleカレンダーの list_events の結果（JSONファイル）から、予定名などを消した events.json を作る
 # 使い方: python3 tools/build_events.py 結果1.json [結果2.json ...] > events.json
 # ・ファイルは「コネクタの結果そのまま（[{"type":"text","text":"{...}"}] 形式）」でも「APIのJSON」でもOK
-# ・予定名・場所・説明・参加者・URL・元のIDは出力しない。時間と色だけ（会議っぽいものは名前を「MTG」、ほかは「予定あり」にする）
+# ・予定名・場所・説明・参加者・URL・元のIDは出力しない（IDは元に戻せない形に変えて出す。アプリが同じ予定かどうかを見分けるため）。時間と色だけ（会議っぽいものは名前を「MTG」、ほかは「予定あり」にする）
 # ・名前に「NG」が入った予定は、長さに関係なく入れない（本人の希望）。Meeting・onboarding などの英単語の中の ng は対象外
-import json, sys, datetime, re
+import json, sys, datetime, re, hashlib
 # 会議っぽい予定だけ「MTG」と表示する（本人の希望）。名前そのものは出さない
 NG = re.compile(r'(?<![A-Za-z])(NG|ＮＧ)(?![A-Za-z])', re.I)
 MTG = re.compile(r'MTG|ミーティング|会議|定例|朝礼|打ち?合わ?せ|面談|1on1|Meet', re.I)
@@ -25,7 +25,7 @@ for path in sys.argv[1:]:
         k = (e.get('id'), s)
         if k in seen: continue
         seen.add(k)
-        out.append({'uid': f'b-{len(out)}', 'title': 'MTG' if MTG.search(e.get('summary') or '') else '予定あり', 'allDay': allday, 'start': s, 'end': en,
+        out.append({'uid': 'g-' + hashlib.sha256(str(e.get('id') or s).encode()).hexdigest()[:16], 'title': 'MTG' if MTG.search(e.get('summary') or '') else '予定あり', 'allDay': allday, 'start': s, 'end': en,
                     'color': PAL.get(str(e.get('colorId')), '#9fb1d6'), 'calName': '仕事'})
 now = datetime.datetime.now(datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
 json.dump({'generatedAt': now, 'events': out}, sys.stdout, ensure_ascii=False)
