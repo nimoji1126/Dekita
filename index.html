@@ -314,8 +314,8 @@ input[type=date].dmini{width:auto;margin:0;font-size:14px;padding:5px 10px;borde
   background:repeating-linear-gradient(135deg,var(--card) 0 6px,color-mix(in srgb,var(--sub) 9%,var(--card)) 6px 12px);border:2px dashed color-mix(in srgb,var(--sub) 55%,transparent)}
 .blk.mvb.short{align-items:center;padding-top:0;padding-bottom:0}
 .mvi{flex:none;font-size:13px;line-height:16px}
-.blk.mvb.plan{background:color-mix(in srgb,var(--purple) 16%,var(--card));border:0;border-left:4px solid var(--purple)}
-.uchip.plan{border:0;background:color-mix(in srgb,var(--purple) 16%,var(--card));color:var(--ink)}
+.blk.mvb.plan{background:color-mix(in srgb,var(--pc,var(--purple)) 16%,var(--card));border:0;border-left:4px solid var(--pc,var(--purple))}
+.uchip.plan{border:0;background:color-mix(in srgb,var(--pc,var(--purple)) 16%,var(--card));color:var(--ink)}
 .wk-ad.plan{cursor:pointer}
 .kind4 .seg button{min-width:0;font-size:13px;padding:10px 2px}
 .blk.tk.done{border-color:var(--mint);background:var(--done-soft);box-shadow:none}
@@ -542,7 +542,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.21';
+const APP_VERSION = '1.22';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -588,6 +588,9 @@ const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMin
 const s2d = s => new Date(s + 'T00:00:00');                                   // '2026-11-28' → 日付
 const addD = (s, n) => { const d = s2d(s); d.setDate(d.getDate() + n); return ymd(d); };
 // 何日かにまたがる終日の予定（実家に泊まる など）。due〜until（その日も含む）
+// 予定の色：ベイブレードの仕事は青、りあらの配信はオレンジ、ほかはいつもの色（本人の希望）
+const BEY_COLOR = '#2B7BE4', RIARA_COLOR = '#EE7A1A';
+const planColor = m => /ベイ|BEY|エクストリームカップ|カジュアルバトル/i.test(m.title || '') ? BEY_COLOR : /りあら|リアラ|七夜聖/.test(m.title || '') ? RIARA_COLOR : 'var(--purple)';
 const isSpan = m => m.type === 'plan' && m.start == null && m.until && m.until > m.due;
 const spansOn = d => state.moves.filter(m => isSpan(m) && m.due <= d && d <= m.until).sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : a.id < b.id ? -1 : 1);
 const spanRange = m => `${fmtDate(m.due)}〜${fmtDate(m.until)}`;
@@ -723,7 +726,7 @@ function renderToday() {
   const goalCard = `${modeBar}
     <div class="daynav"><span class="help" style="flex:1;margin:0">📋 リストで表示中</span><button data-action="day-style">🕒 タイムラインに戻す</button></div>`;
   const mvs = state.moves.filter(m => m.due === t || (isSpan(m) && m.due <= t && t <= m.until)).sort((a, b) => (a.start ?? -1) - (b.start ?? -1));
-  const mvHtml = mvs.length ? `<h2>予定・移動</h2><section class="card">${mvs.map(m => `<div class="ev" data-action="move-open" data-id="${m.id}"><i class="bar" style="background:${m.type === 'plan' ? 'var(--purple)' : 'var(--sub)'}"></i><div class="tm">${m.start == null ? '終日' : `${hm(m.start)}<br><small>${hm(m.end)}</small>`}</div><div class="evt ${m.done ? 'pdone' : ''}">${moveIcon(m)}${esc(moveLabel(m))}</div></div>`).join('')}</section>` : '';
+  const mvHtml = mvs.length ? `<h2>予定・移動</h2><section class="card">${mvs.map(m => `<div class="ev" data-action="move-open" data-id="${m.id}"><i class="bar" style="background:${m.type === 'plan' ? planColor(m) : 'var(--sub)'}"></i><div class="tm">${m.start == null ? '終日' : `${hm(m.start)}<br><small>${hm(m.end)}</small>`}</div><div class="evt ${m.done ? 'pdone' : ''}">${moveIcon(m)}${esc(moveLabel(m))}</div></div>`).join('')}</section>` : '';
   return `${goalCard}
     ${renderEvents()}
     ${mvHtml}
@@ -934,7 +937,7 @@ function renderTimeline() {
     }
     if (it.kind === 'mv') {
       const m = it.mv;
-      return `<div class="blk mvb ${m.type === 'plan' ? 'plan' : ''} ${m.done ? 'pdone' : ''} ${short}" style="${pos}" data-action="move-open" data-id="${m.id}">${m.type === 'plan' ? '' : '<span class="mvi">🚃</span>'}
+      return `<div class="blk mvb ${m.type === 'plan' ? 'plan' : ''} ${m.done ? 'pdone' : ''} ${short}" style="${pos};--pc:${planColor(m)}" data-action="move-open" data-id="${m.id}">${m.type === 'plan' ? '' : '<span class="mvi">🚃</span>'}
         <div class="bt"><b>${esc(moveLabel(m))}</b><small>${hm(m.start)}–${hm(m.end)}</small></div></div>`;
     }
     const x = it.task;
@@ -946,7 +949,7 @@ function renderTimeline() {
   const nowY = nowMin() >= startMin ? tlY(nowMin()) : -1;
   const chips = [
     ...allDay.map(e => `<span class="chip" style="flex:none;box-shadow:inset 4px 0 0 ${esc(e.color)}">${esc(e.title)}</span>`),
-    ...state.moves.filter(m => m.due === date && m.start == null && !isSpan(m)).map(m => `<button class="uchip plan ${m.done ? 'pdone' : ''}" data-action="move-open" data-id="${m.id}">📅 ${esc(moveLabel(m))}</button>`),
+    ...state.moves.filter(m => m.due === date && m.start == null && !isSpan(m)).map(m => `<button class="uchip plan ${m.done ? 'pdone' : ''}" style="--pc:${planColor(m)}" data-action="move-open" data-id="${m.id}">📅 ${esc(moveLabel(m))}</button>`),
     ...(untimed.length ? [`<span class="lbl">✅ タスクのみ</span>`] : []),
     ...untimed.map(x => `<span class="uchip tkchip ${x.due < date ? 'carried' : ''}"><button class="check sm" data-action="toggle" data-id="${x.id}" aria-label="完了">${CHECK_SVG}</button><span data-action="open" data-id="${x.id}">${SIZES[x.size].icon} ${esc(x.title)}</span></span>`),
   ];
@@ -1254,11 +1257,11 @@ function dayData(date) {
 function plItems(dd, date) {
   const t = ymd();
   const ev = e => `<div class="wk-it ci"><span class="tm">${fmtHM(e.start)}</span><i style="background:${esc(e.color)}"></i><span class="tt">${esc(e.title)}</span></div>`;
-  const mv = m => `<div class="wk-it ci mv ${m.done ? 'pdone' : ''}" data-action="move-open" data-id="${m.id}"><span class="tm">${hm(m.start)}</span><span class="tt">${moveIcon(m)}${esc(moveLabel(m))}</span></div>`;
+  const mv = m => `<div class="wk-it ci mv ${m.done ? 'pdone' : ''}" data-action="move-open" data-id="${m.id}"><span class="tm">${hm(m.start)}</span>${m.type === 'plan' ? `<i style="background:${planColor(m)}"></i>` : ''}<span class="tt">${moveIcon(m)}${esc(moveLabel(m))}</span></div>`;
   const tk = x => `<div class="wk-it ci tk ${x.done ? 'done' : ''}"><button class="cb" data-action="toggle" data-id="${x.id}" aria-label="完了">${CHECK_SVG}</button>
     <span class="tt" data-action="open" data-id="${x.id}">${x.start != null && x.due === date ? `<span class="tm">${hm(x.start)}</span>` : ''}${esc(x.title)}</span>${!x.done && x.due < date && date === t ? '<em>持ち越し</em>' : ''}</div>`;
   return (dd.spans || []).map(m => spanBar(m, date, 'wk')).join('') + dd.allDay.map(e => `<span class="wk-ad ci" style="--c:${esc(e.color)}">${esc(e.title)}</span>`).join('')
-    + dd.plansAllDay.map(m => `<span class="wk-ad ci plan ${m.done ? 'pdone' : ''}" style="--c:var(--purple)" data-action="move-open" data-id="${m.id}">${esc(m.title)}</span>`).join('')
+    + dd.plansAllDay.map(m => `<span class="wk-ad ci plan ${m.done ? 'pdone' : ''}" style="--c:${planColor(m)}" data-action="move-open" data-id="${m.id}">${esc(m.title)}</span>`).join('')
     + dd.timedList.map(i => i.k === 'ev' ? ev(i.e) : i.k === 'mv' ? mv(i.x) : tk(i.x)).join('')
     + dd.taskOnly.map(tk).join('');
 }
@@ -1301,12 +1304,12 @@ function renderMonth() {
   for (let i = 0; i < weeks * 7; i++) {
     const dt = new Date(startD); dt.setDate(startD.getDate() + i);
     const d = ymd(dt), dd = dayData(d), wd = dt.getDay();
-    const timed = it => it.k === 'ev' ? `<span class="mo-e ci" style="--c:${esc(it.e.color)}">${esc(it.e.title)}</span>` : it.k === 'mv' ? (it.x.type === 'plan' ? `<span class="mo-e ci" style="--c:var(--purple)">${hm(it.x.start)} ${esc(it.x.title)}</span>` : `<span class="mo-t ci mv">${hm(it.x.start)} 🚃</span>`) : `<span class="mo-t ci ${it.x.done ? 'done' : ''}">${hm(it.x.start)} ${esc(it.x.title)}</span>`;
+    const timed = it => it.k === 'ev' ? `<span class="mo-e ci" style="--c:${esc(it.e.color)}">${esc(it.e.title)}</span>` : it.k === 'mv' ? (it.x.type === 'plan' ? `<span class="mo-e ci" style="--c:${planColor(it.x)}">${hm(it.x.start)} ${esc(it.x.title)}</span>` : `<span class="mo-t ci mv">${hm(it.x.start)} 🚃</span>`) : `<span class="mo-t ci ${it.x.done ? 'done' : ''}">${hm(it.x.start)} ${esc(it.x.title)}</span>`;
     // 上半分＝午前（終日のもの＋12時より前に始まるもの）、下半分＝午後（12時から＋時間のないタスク）
     const am = [
       ...dd.spans.map(sp => spanBar(sp, d, 'mo', sp.due === d || wd === 0)),
       ...dd.allDay.map(e => `<span class="mo-e ci" style="--c:${esc(e.color)}">${esc(e.title)}</span>`),
-      ...dd.plansAllDay.map(m => `<span class="mo-e ci" style="--c:var(--purple)">${esc(m.title)}</span>`),
+      ...dd.plansAllDay.map(m => `<span class="mo-e ci" style="--c:${planColor(m)}">${esc(m.title)}</span>`),
       ...dd.timedList.filter(it => it.m < 720).map(timed),
     ];
     const pm = [
