@@ -542,7 +542,7 @@ body.fit .fab{width:54px;height:54px;font-size:30px;bottom:calc(78px + env(safe-
 /* =========================================================
    できた！ — 自分専用タスク管理（データはこのスマホの中だけに保存）
    ========================================================= */
-const APP_VERSION = '1.20';
+const APP_VERSION = '1.21';
 const KEY = 'dekita-v1';                                          // 保存場所の名前
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // カレンダーは「読むだけ」の権限
 
@@ -617,6 +617,9 @@ function save() {
 let state = load();
 // v1.17：朝早い時間はふだん隠す（予定がある日だけ自動で出る）ので、開始を8時に
 if (!state.settings.tlAuto) { if ((state.settings.tlStart ?? 6) < 8) state.settings.tlStart = 8; state.settings.tlAuto = true; }
+// 仕事の予定（毎朝届く events.enc の分）はいつも緑で出す。背景は薄い緑・文字は濃い色なので読みやすい
+const WORK_COLOR = '#2F9E44';
+for (const e of state.events?.items || []) if (e.account === 'batch') e.color = WORK_COLOR;
 let view = 'today';
 let sheet = null;          // 今開いているシート
 let drag = null;           // タイムラインで範囲選択中の状態
@@ -2293,7 +2296,7 @@ async function fetchBatch() {
   try {
     const j = await decryptEnc(enc);
     state.batchAt = new Date(j.generatedAt).getTime() || Date.now();
-    return j.events.map(e => ({ ...e, account: 'batch' }));
+    return j.events.map(e => ({ ...e, color: WORK_COLOR, account: 'batch' }));
   } catch (e) { throw new Error('合言葉が違うみたい'); }
 }
 async function fetchGas(from, to) {
